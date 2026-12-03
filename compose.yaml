@@ -1,0 +1,11 @@
+services:
+  ucde:
+    build: .
+    network_mode: none
+    read_only: true
+    volumes:
+      - evidence:/data
+    command: ["--db", "/data/evidence.db", "init"]
+
+volumes:
+  evidence:

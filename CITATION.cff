@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this software, cite the UCDE project and the version you evaluated."
+title: "Universal Cognitive Data Engine"
+authors:
+  - name: "Universal Cognitive Data Engine contributors"
+type: software
+version: 0.1.0
+license: Apache-2.0

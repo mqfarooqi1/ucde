@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools==81.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ucde"
+version = "0.1.0"
+description = "Local experimental evidence memory with repeatable historical search"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp==1.27.2"]
+
+[project.scripts]
+ucde = "ucde.cli:main"
+ucde-mcp = "ucde.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[tool.setuptools.package-data]
+ucde = ["py.typed"]
