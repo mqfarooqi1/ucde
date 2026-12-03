@@ -49,3 +49,9 @@ The write above expects a new observation ID. Keep the returned revision and pas
 ## Project status
 
 Start with the [Phase 0 assessment](research/phase-0-assessment.md), [algorithm specification](specifications/evidence-memory-v1.md), and [benchmark](benchmarks/README.md). The [development status](DEVELOPMENT_STATUS.md) records verified results, current limits and the next research milestone. The [threat model](security/THREAT_MODEL.md) explains the local trust boundary. Use separate files and OS permissions for different principals. The prototype is intended for research evidence and has no clinical workflow or enterprise service.
+
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE). To cite UCDE, use [CITATION.cff](CITATION.cff).
+
+Created and maintained by [Muhammad Q Farooqi](https://github.com/mqfarooqi1).

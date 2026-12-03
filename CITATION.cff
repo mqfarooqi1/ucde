@@ -1,8 +1,17 @@
 cff-version: 1.2.0
 message: "If you use this software, cite the UCDE project and the version you evaluated."
 title: "Universal Cognitive Data Engine"
+abstract: "A local evidence ledger and search engine for experimental research that keeps every revision of an observation, replays searches at a past cutoff and returns the source behind each result."
 authors:
-  - name: "Universal Cognitive Data Engine contributors"
+  - given-names: "Muhammad Q"
+    family-names: "Farooqi"
+repository-code: "https://github.com/mqfarooqi1/ucde"
 type: software
 version: 0.1.0
 license: Apache-2.0
+keywords:
+  - research data
+  - provenance
+  - evidence retrieval
+  - plant breeding
+  - SQLite

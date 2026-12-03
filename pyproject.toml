@@ -10,7 +10,23 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+authors = [{ name = "Muhammad Q Farooqi" }]
+keywords = ["research data", "provenance", "evidence retrieval", "plant breeding", "sqlite", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Database",
+    "Topic :: Scientific/Engineering",
+    "Typing :: Typed",
+]
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/mqfarooqi1/ucde"
+Changelog = "https://github.com/mqfarooqi1/ucde/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 mcp = ["mcp==1.27.2"]
