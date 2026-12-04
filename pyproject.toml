@@ -18,6 +18,11 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Database",
     "Topic :: Scientific/Engineering",
     "Typing :: Typed",
@@ -43,3 +48,19 @@ where = ["python"]
 
 [tool.setuptools.package-data]
 ucde = ["py.typed"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# Errors and bug-prone patterns only; the code keeps its own import order and formatting.
+select = ["E4", "E7", "E9", "F", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# question() is called inside the loop iteration that defines it.
+"benchmarks/fixtures.py" = ["B023"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["python/ucde"]

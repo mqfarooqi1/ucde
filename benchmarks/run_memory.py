@@ -226,7 +226,7 @@ def run(*, seed: int, cohorts: int, repeats: int, k: int, candidate_limit: int, 
         groups = defaultdict(list)
         domains = defaultdict(list)
         query_results = []
-        for case, result in zip(cases, results):
+        for case, result in zip(cases, results, strict=True):
             groups[case.question_type].append(result)
             domains[case.domain].append(result)
             query_results.append({
