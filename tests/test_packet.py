@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from ucde import Evidence, MemoryStore, ValidationError, compare_packets, export_packet, verify_packet
+from ucde import Evidence, MemoryStore, ValidationError, compare_packets, export_packet, replay_packet, verify_packet
 
 
 EARLY = "2025-03-01T00:00:00Z"
@@ -149,6 +149,61 @@ class EvidencePacketTests(unittest.TestCase):
         packet["sha256"] = hashlib.sha256(canonical).hexdigest()
         with self.assertRaisesRegex(ValidationError, "after packet.*duplicate evidence ID"):
             compare_packets(raw, json.dumps(packet))
+
+    def test_replay_matches_the_archived_packet_after_a_later_correction(self) -> None:
+        packet = self.export()
+        self.now = datetime.fromisoformat(LATE)
+        self.store.put(replace(self.original.evidence, locator="row:42"), expected_revision=self.original.revision)
+        before_bytes = self.store.path.read_bytes()
+        read_only = MemoryStore(self.store.path, read_only=True)
+
+        report = replay_packet(read_only, json.dumps(packet, indent=2), expected_sha256=packet["sha256"])
+
+        self.assertTrue(report["matched"])
+        self.assertEqual(report["format"], "ucde.evidence-replay.v1")
+        self.assertEqual(report["comparison"]["counts"]["unchanged"], 1)
+        self.assertEqual(report["comparison"]["before"]["sha256"], report["comparison"]["after"]["sha256"])
+        self.assertEqual(report["result_changes"], {})
+        self.assertEqual(self.store.path.read_bytes(), before_bytes)
+
+    def test_replay_reports_a_citation_difference_and_missing_historical_evidence(self) -> None:
+        packet = self.export()
+        raw = json.dumps(packet)
+        other = MemoryStore(self.store.path.with_name("other.sqlite"), clock=lambda: self.now)
+        other.put(replace(self.original.evidence, locator="row:999"))
+        report = replay_packet(other, raw)
+        self.assertFalse(report["matched"])
+        change, = report["comparison"]["changed"]
+        self.assertEqual(change["changes"], {"citation": {"locator": {"before": "row:18", "after": "row:999"}}})
+
+        self.store.purge(self.original.evidence.id, expected_revision=self.original.revision)
+        missing = replay_packet(self.store, raw)
+        self.assertFalse(missing["matched"])
+        self.assertEqual(missing["comparison"]["before_only"][0]["id"], self.original.evidence.id)
+        self.assertEqual(missing["result_changes"]["lexical_candidates"], {"before": 1, "after": 0})
+
+    def test_replay_checks_packet_integrity_before_querying(self) -> None:
+        packet = self.export()
+        raw = json.dumps(packet)
+        with self.assertRaisesRegex(ValidationError, "expected digest"):
+            replay_packet(self.store, raw, expected_sha256="0" * 64)
+        with self.assertRaisesRegex(ValidationError, "content digest"):
+            replay_packet(self.store, raw.replace("row:18", "row:22"))
+
+    def test_replay_explains_equal_numeric_values_with_different_encodings(self) -> None:
+        original = MemoryStore(self.store.path.with_name("original.sqlite"), clock=lambda: self.now)
+        replica = MemoryStore(self.store.path.with_name("replica.sqlite"), clock=lambda: self.now)
+        original.put(replace(self.original.evidence, confidence=1))
+        replica.put(replace(self.original.evidence, confidence=1.0))
+        packet = export_packet(original, "measurement", known_at=EARLY)
+
+        report = replay_packet(replica, json.dumps(packet))
+
+        self.assertFalse(report["matched"])
+        change, = report["comparison"]["changed"]
+        values = change["changes"]["evidence"]["confidence"]
+        self.assertIs(type(values["before"]), int)
+        self.assertIs(type(values["after"]), float)
 
 
 if __name__ == "__main__":

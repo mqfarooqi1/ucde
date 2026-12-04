@@ -15,7 +15,9 @@ The first external validation should reproduce a researcher’s original citatio
 
 These follow from the Phase 1 hardening and need no new research evidence.
 
-1. **Tamper-evident history (schema 3).** Chain each revision to the one before it with a SHA-256 digest over its recording time, flags and canonical payload, and keep the chain head in `ledger_state`. `ucde verify` would recompute the chain, so a head recorded outside the file (a lab notebook, a commit, a timestamp service) exposes any later rewrite, including a consistent one. A purge would leave a tombstone with the removed revisions' digests so the chain still verifies after deletion. This changes the persistent format, so it starts as a written proposal (see [Contributing](CONTRIBUTING.md)).
-2. **Portable export.** A deterministic export of revisions with their provenance, evaluated against RO-Crate and W3C PROV, so an archive can be checked without UCDE.
+1. **Tamper-evident history (schema 3).** The opt-in [schema 3 ledger chain](specifications/ledger-chaining-v3.md) provides audited copy upgrades, opaque purge commitments, and verification against separately saved heads.
+
+   The current schema supports [read-only ledger checkpoints](specifications/evidence-memory-v1.md#ledger-checkpoint-format) with independently saved digests. Checkpoint comparisons already detect changes to retained history at a pinned cutoff.
+2. **Portable export.** [Checkpoint archives](specifications/evidence-memory-v1.md#portable-history-archives) carry retained revisions in a deterministic stream. [Research packages](specifications/evidence-memory-v1.md#research-package) wrap those archives in attached RO-Crate 1.2 metadata and add a PROV-O JSON-LD graph.
 3. **Real-data benchmark.** The full source-pinned AGIcam import and a second, independently judged field-trial source, before any ranking weight changes.
 4. **Distribution.** Publish the package to PyPI (the `ucde` name was unclaimed when checked on 4 December 2026), then list the MCP server in the MCP Registry. A public repository also starts the public development history that software journals look for.

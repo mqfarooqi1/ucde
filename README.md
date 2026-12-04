@@ -6,7 +6,7 @@ The first workflow uses plant breeding records. The same schema supports assay-m
 
 ## Run locally
 
-Use Python 3.11+ with SQLite built with FTS5 and JSON functions. From this folder, `python -m pip install .` installs the core library and `ucde` command. It can fetch the pinned build dependency when needed. If `build` and setuptools 81.0.0 are already available, build and install entirely offline with `python -m build --no-isolation --wheel` followed by `python -m pip install --no-index --no-deps --find-links dist ucde==0.1.0`. The wheel has no runtime dependencies.
+Use Python 3.11+ with SQLite built with FTS5 and JSON functions. From this folder, `python -m pip install .` installs the core library and `ucde` command. It can fetch the pinned build dependency when needed. If `build` and setuptools 81.0.0 are already available, build and install entirely offline with `python -m build --no-isolation --wheel` followed by `python -m pip install --no-index --no-deps --find-links dist ucde==0.2.0`. The wheel has no runtime dependencies.
 
 ```powershell
 ucde --db evidence.db init
@@ -76,9 +76,54 @@ ucde compare earlier-packet.json later-packet.json
 
 The report matches records by evidence ID and shows changes to the evidence, citation, revision, and ranking. It also shows differences in search settings and the effective observation cutoff for each packet. A record present in just one result can reflect the query, the result limit, or the ledger state. Supply `--before-sha256` and `--after-sha256` to check the files against digests received separately. The SDK equivalent is `compare_packets`.
 
+### Replay a packet against a ledger
+
+```powershell
+ucde --db breeding-evidence.db replay height-packet.json
+```
+
+Replay runs the saved query and selectors at the packet's recording cutoff. It opens the ledger read-only and reports whether the new result has the same digest. A difference report includes changes to returned records, citations, ranking, and search candidate counts. The command exits 0 for a match and 1 for a difference or invalid packet. To supply a separately obtained digest, use `--expected-sha256`. The SDK equivalent is `replay_packet`.
+
 ## Check a ledger
 
 `ucde --db evidence.db verify` audits a file without changing it. It runs SQLite's integrity check, then confirms each ledger invariant against the stored payloads, for example that an observation's revisions are consecutive, that recording times stay in order, and that every search entry matches the payload it indexes. It prints a JSON report and exits 1 when it finds a problem, so it can gate a backup, a restore or a scheduled job. `MemoryStore.verify()` returns the same report in Python. Every open also refuses a file whose schema UCDE did not create, such as one that defines a trigger or view.
+
+### Save and check a ledger checkpoint
+
+```powershell
+$checkpoint = ucde --db evidence.db checkpoint | ConvertFrom-Json
+ucde --db evidence.db checkpoint --known-at $checkpoint.known_at --expected-sha256 $checkpoint.sha256
+```
+
+Save the reported cutoff and SHA-256 separately from the ledger, for example in a lab notebook. Rechecking compares every retained revision through that cutoff, including retractions. Commits recorded after the cutoff preserve the checkpoint. A purge of covered history or a change to a covered citation produces a mismatch and exit code 1. The CLI opens the ledger read-only and returns the digest and counts. The Python SDK provides the same check through `MemoryStore.checkpoint()`.
+
+### Enable and verify a persistent ledger chain
+
+```powershell
+ucde --db evidence.db enable-chain --output evidence-v3.db
+ucde --db evidence-v3.db chain-head | Set-Content -Encoding utf8 trusted-head.json
+ucde --db evidence-v3.db verify --head-file trusted-head.json
+```
+
+`enable-chain` audits and upgrades a new SQLite copy. The source remains the schema 2 backup when upgrading from schema 2. Save the chain head separately from the database. Verification checks the saved prefix and every commit that follows it, so later valid writes preserve the check and an older backup fails it. A purge retains opaque commitments and commit coordinates while removing the payload and nonce from the ledger. The SDK provides `MemoryStore.enable_chain()`, `chain_head()`, and `verify(expected_head=...)`. [Schema 3 format and migration](specifications/ledger-chaining-v3.md).
+
+### Export a portable history archive
+
+```powershell
+$receipt = ucde --db evidence.db archive --output evidence-history.jsonl | ConvertFrom-Json
+ucde verify-archive evidence-history.jsonl --expected-sha256 $receipt.sha256
+```
+
+The archive contains the full stored payload for every retained revision through its recording cutoff, including earlier versions, retractions, and stored vectors. Use `--known-at` to select a specific cutoff. The archive bytes hash to the same SHA-256 as a checkpoint at that cutoff. A recipient can verify the file offline using the digest you saved separately. The verifier returns exit 1 if the digest differs or the archive is malformed. Python applications can use `MemoryStore.export_archive()` and `verify_archive()`.
+
+### Package an archive for research exchange
+
+```powershell
+ucde crate evidence-history.jsonl --expected-sha256 $receipt.sha256 --output research-crate --name "Study evidence" --description "Retained measurement revisions" --date-published 2026-12-05 --license "Internal research use"
+ucde verify-archive research-crate/history.jsonl --expected-sha256 $receipt.sha256
+```
+
+`ucde crate` validates the archive before packaging it with its checkpoint receipt, RO-Crate metadata, and a JSON-LD provenance graph. The graph records source locators and digests, revision links, and recording and observation times. Supply the title, description, publication date, and licence or terms that apply to your package. The Python equivalent is `create_crate()`. [RO-Crate 1.2](https://www.researchobject.org/ro-crate/specification/1.2/) · [W3C PROV-O](https://www.w3.org/TR/prov-o/).
 
 ## Optional interoperability
 

@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (local milestone)
 
+- Add opt-in schema 3 ledger chains, safe copy upgrades, and verification against independently saved chain heads.
+- Package verified history archives as RO-Crate 1.2 with a checkpoint receipt and a W3C PROV-O graph.
+- Export checkpoint history as a portable JSON Lines archive and verify it offline against a separately saved digest.
+- Capture and compare read-only SHA-256 checkpoints of all retained revisions through a recording cutoff.
+- Replay a verified packet against a read-only ledger and report whether the historical query reproduces its original results and digest.
 - Compare verified historical packets offline and report field-level changes in evidence, citations, revisions, and ranking.
 - Export versioned historical evidence packets with citations and verify their SHA-256 offline with `ucde verify-packet` or the Python SDK.
 - Add atomic evidence batches, exact historical ID lookup, and verification against two archived JARVIS dataset releases.

@@ -89,6 +89,26 @@ class VerificationReport:
     problems: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class LedgerCheckpoint:
+    format: str
+    known_at: str
+    observations: int
+    revisions: int
+    sha256: str
+    matched: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerHead:
+    """An independently retainable commitment to a schema 3 ledger prefix."""
+
+    format: str
+    ledger_id: str
+    sequence: int
+    sha256: str
+
+
 def timestamp(value: datetime | str, name: str) -> str:
     try:
         moment = datetime.fromisoformat(value) if isinstance(value, str) else value
@@ -114,6 +134,12 @@ def checked_context(context: dict[str, str]) -> dict[str, str]:
         raise ValidationError("context must be a string map with at most 32 entries")
     return {checked_text(key, "context key", 128): checked_text(value, "context value")
             for key, value in context.items()}
+
+
+def checked_sha256(value: object, name: str) -> str:
+    if not isinstance(value, str) or re.fullmatch(r"[a-fA-F0-9]{64}", value) is None:
+        raise ValidationError(f"{name} must be a 64-character hexadecimal digest")
+    return value.lower()
 
 
 def bounded_integer(value: int, name: str, minimum: int, maximum: int) -> int:
@@ -156,13 +182,11 @@ def validated_evidence(evidence: Evidence) -> Evidence:
         value = getattr(evidence, name)
         if type(value) not in (float, int) or not 0 <= value <= 1:
             raise ValidationError(f"{name} must be a finite number between 0 and 1")
-    digest = evidence.source_sha256
-    if digest is not None and (not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest)):
-        raise ValidationError("source_sha256 must be a 64-character hexadecimal digest")
+    digest = checked_sha256(evidence.source_sha256, "source_sha256") if evidence.source_sha256 is not None else None
     return replace(
         evidence,
         context=checked_context(evidence.context),
         observed_at=timestamp(evidence.observed_at, "observed_at"),
         embedding=checked_vector(evidence.embedding, evidence.embedding_space),
-        source_sha256=digest.lower() if digest else None,
+        source_sha256=digest,
     )

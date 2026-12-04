@@ -6,7 +6,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
-from ucde import Evidence, EvidenceRetraction, EvidenceWrite, MemoryStore, ValidationError, VerificationReport
+from ucde import Evidence, EvidenceRetraction, EvidenceWrite, LedgerCheckpoint, MemoryStore, ValidationError, VerificationReport
 
 
 def instant(day: int) -> datetime:
@@ -91,6 +91,54 @@ class IntegrityTests(unittest.TestCase):
         report = self.store.verify()
         self.assertFalse(report.ok)
         self.assertEqual(report.problems, ("'wheat-01' revision 3 does not directly follow revision 1",))
+
+    def test_checkpoint_includes_retractions_and_survives_later_writes(self) -> None:
+        first = self.store.put(self.record)
+        self.now = instant(11)
+        retired = self.store.retract(self.record.id, expected_revision=first.revision,
+                                     source="corrections.txt", locator="line:4")
+        read_only = MemoryStore(self.path, read_only=True)
+        before = self.path.read_bytes()
+        saved = read_only.checkpoint()
+        self.assertIsInstance(saved, LedgerCheckpoint)
+        self.assertEqual(saved.format, "ucde.ledger-checkpoint.v1")
+        self.assertEqual(saved.known_at, retired.recorded_at)
+        self.assertEqual((saved.observations, saved.revisions, saved.matched), (1, 2, None))
+        self.assertEqual(self.path.read_bytes(), before)
+
+        self.now = instant(12)
+        self.store.restore(self.record.id, first.revision, expected_revision=retired.revision,
+                           source="corrections.txt", locator="line:5")
+        self.assertEqual(read_only.checkpoint(known_at=saved.known_at), saved)
+        match = read_only.checkpoint(known_at=saved.known_at, expected_sha256=saved.sha256.upper())
+        self.assertTrue(match.matched)
+        self.assertEqual(match.sha256, saved.sha256)
+        self.assertNotEqual(read_only.checkpoint().sha256, saved.sha256)
+
+    def test_checkpoint_flags_a_citation_change_in_an_otherwise_consistent_file(self) -> None:
+        self.store.put(self.record)
+        saved = self.store.checkpoint()
+        self.tamper("UPDATE evidence_revision SET payload = json_set(payload, '$.locator', 'row:77')")
+        self.assertTrue(self.store.verify().ok)
+
+        changed = self.store.checkpoint(known_at=saved.known_at, expected_sha256=saved.sha256)
+        self.assertFalse(changed.matched)
+        self.assertEqual((changed.observations, changed.revisions), (1, 1))
+        self.assertNotEqual(changed.sha256, saved.sha256)
+
+    def test_checkpoint_covers_purge_and_requires_a_pinned_cutoff_to_compare(self) -> None:
+        row = self.store.put(self.record)
+        saved = self.store.checkpoint()
+        with self.assertRaisesRegex(ValidationError, "known_at"):
+            self.store.checkpoint(expected_sha256=saved.sha256)
+        with self.assertRaisesRegex(ValidationError, "hexadecimal"):
+            self.store.checkpoint(known_at=saved.known_at, expected_sha256="incomplete")
+
+        self.store.purge(self.record.id, expected_revision=row.revision)
+        removed = self.store.checkpoint(known_at=saved.known_at, expected_sha256=saved.sha256)
+        self.assertFalse(removed.matched)
+        self.assertEqual((removed.observations, removed.revisions), (0, 0))
+        self.assertTrue(self.store.checkpoint(known_at=saved.known_at, expected_sha256=removed.sha256).matched)
 
     def test_edited_payloads_and_search_entries_are_reported(self) -> None:
         self.three_revisions()

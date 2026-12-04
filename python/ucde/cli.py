@@ -1,7 +1,7 @@
 """Command-line access to the evidence ledger and optional local inference."""
 
 import argparse
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -9,9 +9,11 @@ import sqlite3
 import sys
 
 from . import __version__
-from .model import ConflictError, Evidence, ValidationError, bounded_integer, validated_evidence
+from .archive import verify_archive
+from .crate import create_crate
+from .model import ConflictError, Evidence, LedgerHead, ValidationError, bounded_integer, validated_evidence
 from .ollama import DEFAULT_TIMEOUT, DEFAULT_URL, OllamaClient, OllamaError
-from .packet import PACKET_MAX_BYTES, PACKET_STRATEGIES, compare_packets, export_packet, verify_packet
+from .packet import PACKET_MAX_BYTES, PACKET_STRATEGIES, compare_packets, export_packet, replay_packet, verify_packet
 from .ranking import STRATEGIES
 from .store import MAX_REVISION, MemoryStore
 
@@ -47,8 +49,34 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="initialize an evidence database")
     verify = commands.add_parser("verify", help="audit the file and ledger invariants; exit 1 on any problem")
     verify.add_argument("--max-problems", type=int, metavar="N", help="maximum reported ledger problems (default: 100)")
+    verify.add_argument("--head-file", type=Path, metavar="TRUSTED_JSON", help="independently stored ledger chain head")
     verify.add_argument("file", nargs="?", type=Path, help="packet file, equivalent to verify-packet")
     verify.add_argument("--expected-sha256", help="independently obtained packet digest")
+
+    enable_chain = commands.add_parser("enable-chain", help="enable schema 3 commitments on a new copy of the ledger")
+    enable_chain.add_argument("--output", type=Path, metavar="NEW_DB", required=True, help="new database file")
+    commands.add_parser("chain-head", help="show the current schema 3 ledger head")
+
+    checkpoint = commands.add_parser("checkpoint", help="fingerprint the retained ledger history")
+    checkpoint.add_argument("--known-at", metavar="ISO_8601", help="inclusive recording cutoff")
+    checkpoint.add_argument("--expected-sha256", help="independently stored checkpoint digest, requires --known-at")
+
+    archive = commands.add_parser("archive", help="write retained ledger history to a new archive file")
+    archive.add_argument("--output", type=Path, metavar="NEW_PATH", required=True, help="new archive file to write")
+    archive.add_argument("--known-at", metavar="ISO_8601", help="inclusive recording cutoff")
+
+    verify_archive_command = commands.add_parser("verify-archive", help="verify a history archive offline")
+    verify_archive_command.add_argument("file", type=Path, help="UTF-8 history archive")
+    verify_archive_command.add_argument("--expected-sha256", required=True, help="independently stored checkpoint digest")
+
+    crate = commands.add_parser("crate", help="package a verified archive as an RO-Crate")
+    crate.add_argument("archive", type=Path, help="UTF-8 history archive")
+    crate.add_argument("--expected-sha256", required=True, help="independently stored checkpoint digest")
+    crate.add_argument("--output", type=Path, metavar="NEW_DIR", required=True, help="new crate directory")
+    crate.add_argument("--name", required=True, help="dataset name")
+    crate.add_argument("--description", required=True, help="dataset description")
+    crate.add_argument("--date-published", metavar="YYYY-MM-DD", required=True, help="publication date to record")
+    crate.add_argument("--license", metavar="URL_OR_TERMS", required=True, help="license supplied for this crate")
 
     put = commands.add_parser("put", help="write evidence or append a correction")
     put.add_argument("file", help="UTF-8 evidence JSON file, or - for standard input")
@@ -73,6 +101,10 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument("after", type=Path, help="UTF-8 JSON file for the comparison packet")
     compare.add_argument("--before-sha256", help="independently obtained baseline packet digest")
     compare.add_argument("--after-sha256", help="independently obtained comparison packet digest")
+
+    replay = commands.add_parser("replay", help="rerun an evidence packet against a read-only ledger")
+    replay.add_argument("file", type=Path, help="UTF-8 packet JSON file")
+    replay.add_argument("--expected-sha256", help="independently obtained packet digest")
 
     commands.add_parser("history", help="show all revisions for an evidence ID").add_argument("id")
     retract = commands.add_parser("retract", help="append a retraction")
@@ -127,6 +159,35 @@ def _read_json(path: str | Path) -> object:
         raise ValidationError(f"invalid JSON constant {value}")
 
     return json.loads(_read_input(path), object_pairs_hook=_unique_object, parse_constant=invalid_constant)
+
+
+def _read_head(path: Path) -> LedgerHead:
+    values = _read_json(path)
+    if not isinstance(values, dict) or values.keys() != {"format", "ledger_id", "sequence", "sha256"}:
+        raise ValidationError("head file must describe a ledger head with format, ledger_id, sequence and sha256")
+    return LedgerHead(**values)
+
+
+def _enable_chain(store: MemoryStore, output: Path) -> LedgerHead:
+    target = output.absolute()
+    companions = tuple(target.with_name(target.name + suffix) for suffix in ("-journal", "-wal", "-shm"))
+    for path in companions:
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(f"output has an existing SQLite companion file: {path}")
+    reserved = target.open("xb")
+    try:
+        reserved.close()
+        with (
+            closing(store._connect()) as source,
+            closing(sqlite3.connect(target.as_uri() + "?mode=rw", uri=True)) as copy,
+        ):
+            source.backup(copy)
+        return MemoryStore(target).enable_chain()
+    except BaseException:
+        for path in (*companions, target):
+            with suppress(OSError):
+                path.unlink()
+        raise
 
 
 def _search_options(args: argparse.Namespace) -> dict:
@@ -209,19 +270,33 @@ def _ledger(args: argparse.Namespace) -> dict | list | None:
     elif args.command in {"retract", "restore", "purge"} and not args.db.is_file():
         raise FileNotFoundError("evidence store does not exist")
 
-    store = MemoryStore(args.db, read_only=args.command in {"search", "history", "export", "verify"})
+    read_only = args.command in {
+        "search", "history", "export", "verify", "replay", "checkpoint", "archive", "enable-chain", "chain-head",
+    }
+    store = MemoryStore(args.db, read_only=read_only)
     match args.command:
         case "init":
             return {"database": str(store.path)}
         case "verify":
             limit = args.max_problems if args.max_problems is not None else 100
-            return asdict(store.verify(max_problems=limit))
+            head = _read_head(args.head_file) if args.head_file is not None else None
+            return asdict(store.verify(max_problems=limit, expected_head=head))
+        case "enable-chain":
+            return asdict(_enable_chain(store, args.output))
+        case "chain-head":
+            return asdict(store.chain_head())
+        case "checkpoint":
+            return asdict(store.checkpoint(known_at=args.known_at, expected_sha256=args.expected_sha256))
+        case "archive":
+            return asdict(store.export_archive(args.output, known_at=args.known_at))
         case "put":
             return asdict(store.put(evidence, expected_revision=args.expected_revision))
         case "search":
             return _search(store, args)
         case "export":
             return _export(store, args)
+        case "replay":
+            return replay_packet(store, _read_packet(args.file), expected_sha256=args.expected_sha256)
         case "history":
             return [asdict(revision) for revision in store.history(args.id)]
         case "retract":
@@ -242,11 +317,13 @@ def main(argv: list[str] | None = None) -> int:
     inference = args.command in {"models", "generate"}
     packet_verification = args.command == "verify-packet" or (args.command == "verify" and args.file is not None)
     if args.command == "verify":
+        if packet_verification and args.head_file is not None:
+            parser.error("--head-file applies to the ledger audit")
         if packet_verification and (args.db is not None or args.max_problems is not None):
             parser.error("--db and --max-problems apply to the ledger audit")
         if not packet_verification and args.expected_sha256 is not None:
             parser.error("--expected-sha256 requires a packet file")
-    if not (inference or packet_verification or args.command == "compare") and args.db is None:
+    if not (inference or packet_verification or args.command in {"compare", "verify-archive", "crate"}) and args.db is None:
         parser.error("ledger commands require --db PATH before the subcommand")
 
     payload: dict | list | None
@@ -260,6 +337,13 @@ def main(argv: list[str] | None = None) -> int:
                 payload = client.generate(args.model, prompt)
         elif packet_verification:
             payload = _verify(args)
+        elif args.command == "verify-archive":
+            payload = asdict(verify_archive(args.file, expected_sha256=args.expected_sha256))
+        elif args.command == "crate":
+            payload = asdict(create_crate(
+                args.archive, args.output, expected_sha256=args.expected_sha256, name=args.name,
+                description=args.description, date_published=args.date_published, license=args.license,
+            ))
         elif args.command == "compare":
             payload = _compare(args)
         else:
@@ -267,6 +351,8 @@ def main(argv: list[str] | None = None) -> int:
         if payload is not None:
             print(json.dumps(payload, allow_nan=False))
         if args.command == "verify" and not packet_verification and isinstance(payload, dict) and not payload["ok"]:
+            return 1
+        if args.command in {"replay", "checkpoint", "verify-archive"} and isinstance(payload, dict) and payload["matched"] is False:
             return 1
     except ConflictError as error:
         print(f"ucde: revision conflict: {error}", file=sys.stderr)

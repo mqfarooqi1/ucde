@@ -19,10 +19,13 @@ PACKET_STRATEGIES = STRATEGIES - {"dense"}
 _CITATION_FIELDS = {"source", "locator", "source_sha256"}
 
 
+def _canonical_json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
+
+
 def _digest(document: dict[str, Any]) -> str:
     try:
-        canonical = json.dumps(document, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
-        return sha256(canonical.encode("utf-8")).hexdigest()
+        return sha256(_canonical_json(document).encode("utf-8")).hexdigest()
     except (ValueError, RecursionError) as error:
         raise ValidationError("packet must contain finite JSON values and valid Unicode") from error
 
@@ -176,7 +179,7 @@ def _hit_reference(hit: dict[str, Any]) -> dict[str, Any]:
 def _field_changes(before: dict[str, Any], after: dict[str, Any], fields: set[str]) -> dict[str, Any]:
     return {
         field: {"before": before[field], "after": after[field]}
-        for field in sorted(fields) if before[field] != after[field]
+        for field in sorted(fields) if _canonical_json(before[field]) != _canonical_json(after[field])
     }
 
 
@@ -192,13 +195,7 @@ def _hit_changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any
     return {name: changes for name, changes in categories.items() if changes}
 
 
-def compare_packets(
-    before: bytes | str, after: bytes | str, *,
-    before_sha256: str | None = None, after_sha256: str | None = None,
-) -> dict[str, Any]:
-    """Verify two packets and describe differences among the records they returned."""
-    earlier = _comparison_input(before, before_sha256, "before")
-    later = _comparison_input(after, after_sha256, "after")
+def _compare_verified(earlier: dict[str, Any], later: dict[str, Any]) -> dict[str, Any]:
     original = _positioned_hits(earlier)
     updated = _positioned_hits(later)
     before_only = [_hit_reference(original[key]) for key in sorted(original.keys() - updated.keys())]
@@ -224,4 +221,30 @@ def compare_packets(
             "changed": len(changed), "unchanged": len(unchanged),
         },
         "before_only": before_only, "after_only": after_only, "changed": changed, "unchanged": unchanged,
+    }
+
+
+def compare_packets(
+    before: bytes | str, after: bytes | str, *,
+    before_sha256: str | None = None, after_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Verify two packets and describe differences among the records they returned."""
+    earlier = _comparison_input(before, before_sha256, "before")
+    later = _comparison_input(after, after_sha256, "after")
+    return _compare_verified(earlier, later)
+
+
+def replay_packet(
+    store: MemoryStore, raw: bytes | str, *, expected_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Rerun a verified packet's exact search and compare it with the retained ledger."""
+    archived = verify_packet(raw, expected_sha256=expected_sha256)
+    replayed = export_packet(store, **archived["payload"]["request"])
+    original_result = archived["payload"]["result"]
+    replayed_result = replayed["payload"]["result"]
+    return {
+        "format": "ucde.evidence-replay.v1",
+        "matched": compare_digest(archived["sha256"].lower(), replayed["sha256"]),
+        "comparison": _compare_verified(archived, replayed),
+        "result_changes": _field_changes(original_result, replayed_result, original_result.keys() - {"hits"}),
     }

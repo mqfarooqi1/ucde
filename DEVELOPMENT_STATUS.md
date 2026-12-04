@@ -58,3 +58,33 @@ Both [public examples](examples/README.md#portable-packets-from-published-datase
 The SDK and CLI verify two exported packets before comparing their search settings and results. The comparison reports field-level changes to evidence, source citations, revision metadata, and ranking for each shared ID. Records found on either side reflect the returned result sets.
 
 An offline comparison of the pinned JARVIS v7 and v8 packets for `JVASP-6826` reported the formula label change from `Bi2Se2Te` to `Bi2TeSe2`, the later archive citation, and the move from revision 1 to revision 2. Both source records report a 1.167 eV OptB88-vdW band gap.
+
+## 4 December 2026 · Replay a packet against a ledger
+
+`ucde replay` and the Python SDK verify the saved packet and rerun its query with the original scope, ranking parameters, and recording cutoff. An exact match has the same content digest. Differences are reported by record and field, including candidate counts. The CLI opens the ledger read-only.
+
+Replay matched both [public example packets](examples/README.md#portable-packets-from-published-datasets) after rebuilding their ledgers from the pinned archives. The JARVIS ledger held both v7 and v8 during the historical v7 replay. A controlled run with `JVASP-6826` missing flagged that ID and the drop from one lexical candidate to zero. All 109 local tests passed.
+
+## 5 December 2026 · Historical ledger checkpoints
+
+`ucde checkpoint` and `MemoryStore.checkpoint()` fingerprint every retained revision at an inclusive recording cutoff. Compare the digest with one saved independently of the ledger. This detects a change to recorded history even when the edited file still satisfies the ledger invariants. The [checkpoint format](specifications/evidence-memory-v1.md#ledger-checkpoint-format) runs on the current SQLite schema.
+
+Independent checks matched digests for all 21,280 AGIcam rows and both JARVIS releases. The JARVIS v7 checkpoint covered 1,076 revisions and stayed the same after v8 was loaded. The v8 checkpoint covered 2,179 revisions across 1,103 observations. A vacuumed copy reproduced the v8 digest. A citation-only edit and a purge in separate disposable copies each caused the saved checkpoint to fail. Read-only checkpoint calls left the database files unchanged.
+
+## 5 December 2026 · Portable history archives
+
+`ucde archive` writes the checkpoint's retained revision stream to a new UTF-8 JSON Lines file. `ucde verify-archive` checks the file against a separately saved digest without opening a ledger. Export and verification stream their input. Existing UTF-8 and UTF-16 SQLite ledgers retain their native checkpoint ordering and digest.
+
+Detached verification passed for the AGIcam archive with 21,280 revisions and the JARVIS v7 and v8 archives with 1,076 and 2,179 revisions. Each file's independently calculated SHA-256 matched its earlier ledger checkpoint. Verification succeeded after the temporary ledgers were removed. An edited citation caused a digest mismatch and made the verifier return exit 1.
+
+## 5 December 2026 · Standard research packages
+
+`ucde crate` bundles verified history with its checkpoint receipt, attached RO-Crate 1.2 metadata, and a W3C PROV-O JSON-LD graph. The JARVIS v7 package retained the independently saved checkpoint digest after v8 had been loaded and the temporary database removed. CRS4's `roc-validator` 0.14.0 passed all 30 required profile requirements in offline attached-package mode. RDFLib 7.6.0 parsed 15,066 provenance triples and confirmed 1,076 revision members and the expected v7 source locator. The wheel and source distribution built from a clean copy, and the installed wheel reproduced the package offline. [RO-Crate 1.2](https://www.researchobject.org/ro-crate/specification/1.2/) · [W3C PROV-O](https://www.w3.org/TR/prov-o/).
+
+## 5 December 2026 · Schema 3 ledger chains and local 0.2.0 build
+
+The [schema 3 chain](specifications/ledger-chaining-v3.md) commits each batch of revisions, restoration, and purge in the same transaction as its ledger changes. The CLI upgrades a new SQLite copy and preserves the source. A separately saved head verifies the anchored prefix. Purge removes live payloads and nonces and retains opaque member commitments with commit coordinates.
+
+Disposable copy upgrades preserved all three saved AGIcam and JARVIS checkpoints. The AGIcam copy covered 21,280 revisions. The JARVIS copy covered 2,179 revisions across 1,103 calculation IDs. On this host, one copy and upgrade took 2.52 seconds for AGIcam and 0.48 seconds for JARVIS. The corresponding anchored audits took 1.82 and 0.37 seconds. The source database bytes stayed unchanged. UTF-16LE and UTF-16BE migrations preserved the exact archive bytes.
+
+Failure-injection tests rolled back an interrupted baseline, batch, retraction, restoration, and purge. A citation edit and an older backup failed anchored verification. The UCDE 0.2.0 wheel and source distribution built locally. The installed wheel passed a detached copy upgrade, a later correction, and verification against the saved baseline head.

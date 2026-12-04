@@ -2,27 +2,36 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from heapq import nsmallest
+from hmac import compare_digest
 import json
 from math import fsum
 from pathlib import Path
 import re
 import sqlite3
 import sys
+from typing import BinaryIO
 
+from .archive import CHECKPOINT_FORMAT, MAX_ARCHIVE_LINE_BYTES, checkpoint_line
+from .chain import CHAIN_TABLES, checked_head, initialize_chain, load_head, record_purge, record_revisions
+from .chain_audit import audit_chain
 from .model import (
-    ConflictError, Evidence, EvidenceRetraction, EvidenceWrite, Revision, SearchResult, ValidationError,
+    ConflictError, Evidence, EvidenceRetraction, EvidenceWrite, LedgerCheckpoint, LedgerHead,
+    Revision, SearchResult, ValidationError,
     VerificationReport, bounded_integer,
-    checked_context, checked_text, checked_vector, timestamp, unit_vector, validated_evidence,
+    checked_context, checked_sha256, checked_text, checked_vector, timestamp, unit_vector, validated_evidence,
 )
 from .ranking import Candidate, STRATEGIES, bm25, date_distance, rank, tokens
 
 
 APPLICATION_ID = 0x55434445
 SCHEMA_VERSION = 2
+CHAIN_SCHEMA_VERSION = 3
+EMPTY_BASELINE_TIME = "0001-01-01T00:00:00.000000Z"
 MAX_REVISION = 2**63 - 1
 STATE_SCHEMA = """CREATE TABLE ledger_state (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
@@ -102,6 +111,8 @@ def _verify_schema(connection: sqlite3.Connection, version: int) -> None:
     if any(kind in ("trigger", "view") for kind, _ in objects.values()):
         raise ValidationError("evidence store defines a trigger or view, which UCDE never creates")
     tables = ["evidence_revision", "embedding_dimension"] + (["ledger_state"] if version >= 2 else [])
+    if version >= CHAIN_SCHEMA_VERSION:
+        tables.extend(CHAIN_TABLES)
     for name in tables:
         kind, sql = objects.get(name, ("", ""))
         if kind != "table" or not sql.upper().startswith("CREATE TABLE"):
@@ -229,8 +240,8 @@ class MemoryStore:
         with self._transaction(write=not self._read_only) as connection:
             app_id = connection.execute("PRAGMA application_id").fetchone()[0]
             schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if app_id == APPLICATION_ID and schema_version == SCHEMA_VERSION:
-                _verify_schema(connection, SCHEMA_VERSION)
+            if app_id == APPLICATION_ID and schema_version in (SCHEMA_VERSION, CHAIN_SCHEMA_VERSION):
+                _verify_schema(connection, schema_version)
                 return
             if app_id == APPLICATION_ID and schema_version == 1:
                 if self._read_only:
@@ -262,6 +273,10 @@ class MemoryStore:
         return timestamp(self._clock(), "recording clock")
 
     @staticmethod
+    def _chain_enabled(connection: sqlite3.Connection) -> bool:
+        return connection.execute("PRAGMA user_version").fetchone()[0] == CHAIN_SCHEMA_VERSION
+
+    @staticmethod
     def _latest(connection: sqlite3.Connection, id: str, expected_revision: int) -> Revision | None:
         checked_text(id, "id")
         bounded_integer(expected_revision, "expected_revision", 0, MAX_REVISION)
@@ -290,6 +305,8 @@ class MemoryStore:
         last_clock, last_recorded, revision_floor = connection.execute(
             "SELECT last_clock, last_recorded, revision_floor FROM ledger_state WHERE singleton = 1"
         ).fetchone()
+        if not last_recorded and self._chain_enabled(connection):
+            last_recorded = EMPTY_BASELINE_TIME
         wall_time = self._now()
         if wall_time < last_clock:
             raise ConflictError("recording clock precedes the last committed write")
@@ -305,7 +322,7 @@ class MemoryStore:
 
     def _append(self, connection: sqlite3.Connection, evidence: Evidence, previous: Revision | None,
                 recorded: str, revision_floor: int, *, retracted: bool = False,
-                restored_from: int | None = None) -> Revision:
+                restored_from: int | None = None) -> tuple[Revision, int]:
         number = previous.revision + 1 if previous else revision_floor
         bounded_integer(number, "new revision", 1, MAX_REVISION)
         if evidence.embedding is not None:
@@ -320,10 +337,13 @@ class MemoryStore:
             (evidence.id, number, recorded, evidence.observed_at, retracted, restored_from, payload,
              len(words), evidence.embedding_space),
         )
+        row_id = cursor.lastrowid
+        if row_id is None:
+            raise sqlite3.DatabaseError("revision insert did not return a row ID")
         if not retracted:
             connection.execute("INSERT INTO evidence_fts(rowid, body) VALUES (?, ?)",
-                               (cursor.lastrowid, " ".join(words)))
-        return Revision(evidence, number, recorded, retracted, restored_from)
+                               (row_id, " ".join(words)))
+        return Revision(evidence, number, recorded, retracted, restored_from), row_id
 
     def put(self, evidence: Evidence, *, expected_revision: int = 0) -> Revision:
         return self.apply_batch((EvidenceWrite(evidence, expected_revision),))[0]
@@ -358,10 +378,13 @@ class MemoryStore:
                                                        source_sha256=change.source_sha256))
                     resolved.append((value, previous, True))
             recorded, revision_floor = self._reserve_commit(connection)
-            return tuple(
+            appended = [
                 self._append(connection, value, previous, recorded, revision_floor, retracted=retracted)
                 for value, previous, retracted in resolved
-            )
+            ]
+            if self._chain_enabled(connection):
+                record_revisions(connection, recorded, [row_id for _, row_id in appended])
+            return tuple(revision for revision, _ in appended)
 
     def get(self, id: str, *, known_at: datetime | str | None = None) -> Revision | None:
         """Look up the active revision by ID at a recording cutoff."""
@@ -401,13 +424,19 @@ class MemoryStore:
             value = validated_evidence(replace(_decode(row).evidence, source=source, locator=locator,
                                                source_sha256=None))
             recorded, revision_floor = self._reserve_commit(connection)
-            return self._append(connection, value, previous, recorded, revision_floor, restored_from=revision)
+            restored, row_id = self._append(connection, value, previous, recorded, revision_floor, restored_from=revision)
+            if self._chain_enabled(connection):
+                record_revisions(connection, recorded, (row_id,))
+            return restored
 
     def purge(self, id: str, *, expected_revision: int) -> bool:
         with self._transaction(write=True) as connection:
             previous = self._latest(connection, id, expected_revision)
             if previous is None:
                 return False
+            if self._chain_enabled(connection):
+                recorded, _ = self._reserve_commit(connection)
+                record_purge(connection, recorded, id)
             connection.execute("DELETE FROM evidence_fts WHERE rowid IN (SELECT row_id FROM evidence_revision WHERE id = ?)",
                                (id,))
             connection.execute("DELETE FROM evidence_revision WHERE id = ?", (id,))
@@ -419,9 +448,44 @@ class MemoryStore:
                                (str(max(floor, previous.revision + 1)),))
             return True
 
-    def verify(self, *, max_problems: int = 100) -> VerificationReport:
-        """Audit the file and the ledger's invariants in one read transaction, without changing them."""
+    def enable_chain(self) -> LedgerHead:
+        """Opt this ledger into schema 3 in one audited write transaction."""
+        with self._transaction(write=True) as connection:
+            outcome = self._verify(connection, max_problems=1, expected_head=None)
+            if not outcome.ok:
+                raise ValidationError(f"ledger must pass verification before enabling the chain: {outcome.problems[0]}")
+            if self._chain_enabled(connection):
+                return load_head(connection)
+            watermark = connection.execute("SELECT last_recorded FROM ledger_state WHERE singleton = 1").fetchone()[0]
+            recorded = watermark or EMPTY_BASELINE_TIME
+            if timestamp(recorded, "ledger recording watermark") != recorded:
+                raise ValidationError("ledger recording watermark must use normalized UTC")
+            head = initialize_chain(connection, recorded)
+            problems: list[str] = []
+            audit_chain(connection, problems.append, expected_head=head)
+            if problems:
+                raise ValidationError(f"ledger baseline did not verify: {problems[0]}")
+            connection.execute(f"PRAGMA user_version = {CHAIN_SCHEMA_VERSION}")
+            return head
+
+    def chain_head(self) -> LedgerHead:
+        """Return the current head of an enabled chain."""
+        with self._transaction() as connection:
+            if not self._chain_enabled(connection):
+                raise ValidationError("ledger chain requires schema 3")
+            return load_head(connection)
+
+    def verify(self, *, max_problems: int = 100, expected_head: LedgerHead | None = None) -> VerificationReport:
+        """Audit the file and optionally verify its chain against a trusted prefix."""
         bounded_integer(max_problems, "max_problems", 1, 10000)
+        expected = checked_head(expected_head) if expected_head is not None else None
+        with self._transaction() as connection:
+            return self._verify(connection, max_problems=max_problems, expected_head=expected)
+
+    @staticmethod
+    def _verify(
+        connection: sqlite3.Connection, *, max_problems: int, expected_head: LedgerHead | None,
+    ) -> VerificationReport:
         problems: list[str] = []
         found = 0
 
@@ -432,19 +496,88 @@ class MemoryStore:
                 problems.append(message)
 
         revisions = observations = 0
-        with self._transaction() as connection:
+        try:
             # Since SQLite 3.44 this also checks each FTS5 index against its stored content.
             for (message,) in connection.execute(f"PRAGMA integrity_check({max_problems})"):
                 if message != "ok":
                     report(f"SQLite integrity check: {message}")
-            try:
-                revisions, observations = connection.execute(
-                    "SELECT count(*), count(DISTINCT id) FROM evidence_revision"
-                ).fetchone()
-                _audit_ledger(connection, report)
-            except sqlite3.DatabaseError as error:
-                report(f"the ledger could not be read: {error}")
+            revisions, observations = connection.execute(
+                "SELECT count(*), count(DISTINCT id) FROM evidence_revision"
+            ).fetchone()
+            _audit_ledger(connection, report)
+            if MemoryStore._chain_enabled(connection):
+                audit_chain(connection, report, expected_head=expected_head)
+            elif expected_head is not None:
+                report("a trusted chain head requires a schema 3 ledger")
+        except sqlite3.DatabaseError as error:
+            report(f"the ledger could not be read: {error}")
         return VerificationReport(found == 0, observations, revisions, found, tuple(problems))
+
+    def checkpoint(
+        self, *, known_at: datetime | str | None = None, expected_sha256: str | None = None,
+    ) -> LedgerCheckpoint:
+        """Fingerprint all retained revisions through an inclusive recording cutoff."""
+        expected = None
+        if expected_sha256 is not None:
+            if known_at is None:
+                raise ValidationError("known_at is required when comparing a checkpoint")
+            expected = checked_sha256(expected_sha256, "expected_sha256")
+        return self._checkpoint(known_at, expected)
+
+    def export_archive(
+        self, destination: str | Path, *, known_at: datetime | str | None = None,
+    ) -> LedgerCheckpoint:
+        """Write the checkpoint's revision stream to a new binary UTF-8 file."""
+        path = Path(destination)
+        output = path.open("xb")
+        try:
+            with output:
+                return self._checkpoint(known_at, None, output)
+        except BaseException:
+            with suppress(OSError):
+                path.unlink()
+            raise
+
+    def _checkpoint(
+        self, known_at: datetime | str | None, expected: str | None, output: BinaryIO | None = None,
+    ) -> LedgerCheckpoint:
+        digest = sha256()
+
+        def append(values: tuple[object, ...]) -> None:
+            frame = checkpoint_line(values)
+            if output is not None:
+                if len(frame) > MAX_ARCHIVE_LINE_BYTES:
+                    raise ValidationError("an archive frame exceeds the size limit")
+                output.write(frame)
+            digest.update(frame)
+
+        observations = revisions = 0
+        previous_id = None
+        with self._transaction() as connection:
+            if known_at is None:
+                state = connection.execute("SELECT last_recorded FROM ledger_state WHERE singleton = 1").fetchone()
+                if state is None or not isinstance(state["last_recorded"], str):
+                    raise ValidationError("the ledger recording watermark is missing or malformed")
+                watermark = state["last_recorded"]
+                cutoff = timestamp(watermark, "ledger recording watermark") if watermark else self._now()
+            else:
+                cutoff = timestamp(known_at, "known_at")
+            append((CHECKPOINT_FORMAT, cutoff))
+            rows = connection.execute("""
+                SELECT id, revision, recorded_at, observed_at, retracted, restored_from, payload,
+                       token_count, embedding_space
+                FROM evidence_revision WHERE recorded_at <= ?
+                ORDER BY id COLLATE BINARY, revision
+            """, (cutoff,))
+            for row in rows:
+                append(tuple(row))
+                revisions += 1
+                if row["id"] != previous_id:
+                    observations += 1
+                    previous_id = row["id"]
+        value = digest.hexdigest()
+        return LedgerCheckpoint(CHECKPOINT_FORMAT, cutoff, observations, revisions, value,
+                                compare_digest(expected, value) if expected is not None else None)
 
     @staticmethod
     def _lexical(connection: sqlite3.Connection, snapshot: str, params: list[str], terms: list[str],

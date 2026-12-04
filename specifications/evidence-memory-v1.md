@@ -16,6 +16,26 @@ To reconstruct a snapshot for cutoff `K`, choose the highest revision with `reco
 
 After its first token, each later revision of an observation takes the next consecutive token, and recording times never decrease within an observation. A retraction follows an active revision. A restoration names an earlier active revision of the same observation. Each stored payload is in validated form, and its indexed columns, token count and search entry are derived from it. No recording time exceeds the ledger's clock watermark. `verify` checks these invariants and SQLite's own integrity check in one read transaction, without writing. A violation means the file was damaged or changed outside the ledger API.
 
+### Ledger checkpoint format
+
+`MemoryStore.checkpoint()` reads all retained revisions with `recorded_at <= known_at` in one transaction. For a capture with no explicit cutoff, it uses the last committed recording time or the current clock on a never-written ledger. It returns the effective UTC cutoff, the number of distinct observation IDs, the number of retained revisions, and a SHA-256 digest. Comparing an expected digest requires the original cutoff and sets `matched` to a boolean. Capture alone returns `matched: null`.
+
+The digest input is a stream of UTF-8 JSON arrays, each followed by LF. The first array is `["ucde.ledger-checkpoint.v1", known_at]`, with the cutoff normalized to UTC and six fractional digits. Each subsequent array is `[id, revision, recorded_at, observed_at, retracted, restored_from, payload, token_count, embedding_space]`, ordered by ID with SQLite's binary collation and then ascending revision. Use compact JSON with `ensure_ascii=False`, `allow_nan=False`, and separators `(",", ":")`. The retraction flag is the stored integer and the payload is the exact stored JSON string. The input depends on revision data and the cutoff. The regular ledger audit also checks derived search index and ledger state invariants.
+
+A digest saved through a trusted channel provides the reference for later comparison. History added after the saved cutoff preserves the checkpoint. Purging a covered revision, changing its contents, or inserting a revision at or before the cutoff changes the digest.
+
+### Portable history archives
+
+`MemoryStore.export_archive()` writes the exact checkpoint stream to a new file. The header records the cutoff and the export returns a receipt with the same digest and counts as `checkpoint()`. It reads the ledger in one transaction and preserves the stored payload for every covered revision.
+
+`verify_archive()` takes a path and an independently obtained SHA-256 digest. It checks frame structure, canonical encoding, record order, and the recording cutoff while hashing the bytes. Each encoded frame is bounded to 2 MiB, including its line ending. The verifier accepts ordering consistent with a single SQLite binary collation under UTF-8, UTF-16LE, or UTF-16BE, preserving checkpoints from those databases. It returns the cutoff, revision and observation counts, digest, and `matched`. Verification uses the archive file alone. The caller can use a separate ledger audit to check invariants derived from SQLite's tables and search index.
+
+### Research package
+
+`create_crate()` checks the copied archive against the supplied independent digest. It writes the unchanged `history.jsonl`, its `checkpoint.json` receipt, a `provenance.jsonld` graph, and the RO-Crate metadata descriptor. The attached crate uses the caller's dataset title, description, publication date, and usage terms. The destination must be a new directory. [RO-Crate 1.2 root data entity](https://www.researchobject.org/ro-crate/specification/1.2/root-data-entity.html).
+
+The JSON-LD graph represents the history as a PROV collection and each retained revision as a member entity. It links each member to its cited source record and the underlying observation. An ordinary revision links to its prior retained version when that version is present. A restoration keeps its recorded target and links to the restored revision when present. The graph includes the source and locator as literals and records the observed and recorded times separately. The checkpoint digest covers the unchanged archive bytes. [W3C PROV-O](https://www.w3.org/TR/prov-o/).
+
 ## Candidate selection
 
 1. Build the eligible snapshot and apply hard scope and context constraints.
@@ -51,6 +71,8 @@ For `N` versions, `E` eligible observations, `d` embedding dimensions, and `C≤
 Compute the receipt over `{"format": format, "payload": payload}` encoded as UTF-8 JSON with Python's `sort_keys=True`, `ensure_ascii=False`, `allow_nan=False`, and separators `(",", ":")`. This preserves array order and permits whitespace and object key order to change at transport. The embedded SHA-256 checks packet content integrity. An independently obtained digest enables comparison with a trusted copy. Verification checks the packet and its citation fields offline. Checking the upstream source uses its locator and source digest.
 
 `compare_packets` verifies both packets and matches their returned hits by evidence ID. Its report, `ucde.evidence-comparison.v1`, includes the two packet digests, recording cutoffs, effective observation ceilings, and any differing request settings. Shared hits report field-level changes in evidence, citation, revision metadata, and ranking, including one-based result position. IDs are sorted by identifier in the output. Membership applies to the two returned result sets, whose ranking and size limits can exclude eligible records.
+
+`replay_packet` verifies one receipt before rerunning its saved request against a ledger. The `ucde.evidence-replay.v1` report sets `matched` when the regenerated packet has the same canonical content digest. It embeds the field-level comparison and lists any changes to result counters or truncation flags under `result_changes`. Replay uses the history retained by the supplied ledger. A physical purge can change what is available at an earlier recording cutoff. When the runtime produces different scores, the report identifies the affected ranking fields.
 
 ## Claim and limits
 
