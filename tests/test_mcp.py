@@ -112,6 +112,25 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("embedding", evidence)
         self.assertEqual(self.db.read_bytes(), before)
 
+    async def test_nearest_search_respects_inclusive_observation_dates(self):
+        store = MemoryStore(self.db, clock=lambda: datetime(2025, 6, 1, tzinfo=timezone.utc))
+        original = store.history("observation-1")[0].evidence
+        for day in (12, 18, 19):
+            store.put(replace(original, id=f"day-{day}", observed_at=f"2025-05-{day}T00:00:00Z"))
+
+        for era in ERAS:
+            with self.subTest(era=era):
+                async with self.session(era) as session:
+                    tool = {tool.name: tool for tool in (await session.list_tools()).tools}["search_evidence"]
+                    result = await session.call_tool("search_evidence", {
+                        "query": "yield", "strategy": "nearest", "target_at": "2025-05-12T00:00:00Z",
+                        "observed_after": "2025-05-12T00:00:00Z", "observed_before": "2025-05-18T00:00:00Z",
+                    })
+                    self.assertFalse(result.is_error, result.content)
+                    self.assertConforms(result.structured_content, tool.output_schema)
+                    hits = result.structured_content["hits"]
+                    self.assertEqual([hit["revision"]["evidence"]["id"] for hit in hits], ["day-12", "day-18"])
+
     async def test_history_is_paginated_by_revision(self):
         for era in ERAS:
             with self.subTest(era=era):
@@ -140,6 +159,8 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             ("search_evidence", {"query": "yield", "context": {"site": ["north"]}}),
             ("search_evidence", {"query": "yield", "limit": 1000000}),
             ("search_evidence", {"query": "yield", "known_at": "2025-02-15"}),
+            ("search_evidence", {"query": "yield", "observed_after": "2025-02-15"}),
+            ("search_evidence", {"query": "yield", "strategy": "nearest"}),
             ("evidence_history", {"id": "observation-1", "after_revision": -1}),
             ("evidence_history", {"id": "observation-1", "limit": "1"}),
         )

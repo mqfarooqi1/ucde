@@ -1,0 +1,417 @@
+[
+  {
+    "id": "jarvis-01",
+    "kind": "exact_source",
+    "question": "Find the band gap reported for CoO2 calculation JVASP-14441 and cite its calculation ID.",
+    "query": "CoO2 JVASP-14441 band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "context": {
+        "jid": "JVASP-14441"
+      }
+    },
+    "relevant": {
+      "JVASP-14441": 3
+    }
+  },
+  {
+    "id": "jarvis-02",
+    "kind": "exact_source",
+    "question": "Retrieve the computed electronic gap for the ZrI2 entry JVASP-76525.",
+    "query": "ZrI2 electronic gap JVASP-76525",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "context": {
+        "jid": "JVASP-76525"
+      }
+    },
+    "relevant": {
+      "JVASP-76525": 3
+    }
+  },
+  {
+    "id": "jarvis-03",
+    "kind": "exact_source",
+    "question": "Which record supports the OptB88-vdW gap for BiI3 entry JVASP-76515?",
+    "query": "BiI3 OptB88-vdW JVASP-76515",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "context": {
+        "jid": "JVASP-76515"
+      }
+    },
+    "relevant": {
+      "JVASP-76515": 3
+    }
+  },
+  {
+    "id": "jarvis-04",
+    "kind": "exact_source",
+    "question": "Look up the gap associated with JVASP-771 for TiS2 in space group 164.",
+    "query": "TiS2 JVASP-771 band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "TiS2",
+      "context": {
+        "jid": "JVASP-771",
+        "spacegroup": "164"
+      }
+    },
+    "relevant": {
+      "JVASP-771": 3
+    }
+  },
+  {
+    "id": "jarvis-05",
+    "kind": "exact_source",
+    "question": "Open the GaSe calculation JVASP-687 to check its reported gap in eV.",
+    "query": "GaSe reported gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "GaSe",
+      "context": {
+        "jid": "JVASP-687"
+      }
+    },
+    "relevant": {
+      "JVASP-687": 3
+    }
+  },
+  {
+    "id": "jarvis-06",
+    "kind": "formula_comparison",
+    "question": "Find the OptB88-vdW gap results for the structures indexed under BN.",
+    "query": "BN structures band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "BN"
+    },
+    "relevant": {
+      "JVASP-60594": 3,
+      "JVASP-688": 3,
+      "JVASP-76649": 3,
+      "JVASP-77700": 3
+    }
+  },
+  {
+    "id": "jarvis-07",
+    "kind": "formula_comparison",
+    "question": "Gather the GaSe calculation records for comparing their reported gaps.",
+    "query": "GaSe calculated gaps",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "GaSe"
+    },
+    "relevant": {
+      "JVASP-60452": 3,
+      "JVASP-6853": 3,
+      "JVASP-687": 3,
+      "JVASP-6877": 3,
+      "JVASP-76507": 3
+    }
+  },
+  {
+    "id": "jarvis-08",
+    "kind": "formula_comparison",
+    "question": "List the NbS2 calculation records reporting an electronic gap, including zeros.",
+    "query": "NbS2 electronic band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "NbS2"
+    },
+    "relevant": {
+      "JVASP-5947": 3,
+      "JVASP-5989": 3,
+      "JVASP-5992": 3,
+      "JVASP-60243": 3,
+      "JVASP-60279": 3,
+      "JVASP-60407": 3,
+      "JVASP-646": 3,
+      "JVASP-76298": 3,
+      "JVASP-76334": 3,
+      "JVASP-76462": 3,
+      "JVASP-77693": 3
+    }
+  },
+  {
+    "id": "jarvis-09",
+    "kind": "formula_comparison",
+    "question": "Retrieve the distinct MoSe2 calculation IDs that have band gap evidence.",
+    "query": "MoSe2 band gap source records",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "MoSe2"
+    },
+    "relevant": {
+      "JVASP-60566": 3,
+      "JVASP-649": 3,
+      "JVASP-76621": 3
+    }
+  },
+  {
+    "id": "jarvis-10",
+    "kind": "formula_comparison",
+    "question": "Find the available SnSe electronic band gap calculations across structures.",
+    "query": "SnSe electronic band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "SnSe"
+    },
+    "relevant": {
+      "JVASP-5929": 3,
+      "JVASP-6025": 3,
+      "JVASP-6028": 3,
+      "JVASP-60604": 3,
+      "JVASP-76659": 3
+    }
+  },
+  {
+    "id": "jarvis-11",
+    "kind": "formula_comparison",
+    "question": "Which TaSe2 calculations provide a band gap record for a formula-wide comparison?",
+    "query": "TaSe2 gap calculations",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "TaSe2"
+    },
+    "relevant": {
+      "JVASP-5920": 3,
+      "JVASP-5926": 3,
+      "JVASP-5956": 3,
+      "JVASP-5980": 3,
+      "JVASP-6013": 3
+    }
+  },
+  {
+    "id": "jarvis-12",
+    "kind": "symmetry_scope",
+    "question": "Retrieve NbSe2 gap evidence specifically for space group 164.",
+    "query": "NbSe2 space group 164 gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "NbSe2",
+      "context": {
+        "spacegroup": "164"
+      }
+    },
+    "relevant": {
+      "JVASP-19510": 3,
+      "JVASP-5899": 3
+    }
+  },
+  {
+    "id": "jarvis-13",
+    "kind": "symmetry_scope",
+    "question": "Find the OptB88-vdW band gap rows for tetragonal CuBr.",
+    "query": "tetragonal CuBr band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "CuBr",
+      "context": {
+        "crystal_system": "tetragonal"
+      }
+    },
+    "relevant": {
+      "JVASP-60257": 3,
+      "JVASP-76312": 3
+    }
+  },
+  {
+    "id": "jarvis-14",
+    "kind": "symmetry_scope",
+    "question": "Which band gap calculation covers CrCl3 with the C2/m space-group symbol?",
+    "query": "CrCl3 C2/m band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "CrCl3",
+      "context": {
+        "spacegroup_symbol": "C2/m"
+      }
+    },
+    "relevant": {
+      "JVASP-6943": 3
+    }
+  },
+  {
+    "id": "jarvis-15",
+    "kind": "symmetry_scope",
+    "question": "Collect the reported gaps for the triclinic InSe structures.",
+    "query": "InSe triclinic gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "InSe",
+      "context": {
+        "crystal_system": "triclinic"
+      }
+    },
+    "relevant": {
+      "JVASP-60251": 3,
+      "JVASP-76306": 3
+    }
+  },
+  {
+    "id": "jarvis-16",
+    "kind": "symmetry_scope",
+    "question": "Find the band gap record for hexagonal TiO2.",
+    "query": "TiO2 hexagonal electronic gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "TiO2",
+      "context": {
+        "crystal_system": "hexagonal"
+      }
+    },
+    "relevant": {
+      "JVASP-765": 3
+    }
+  },
+  {
+    "id": "jarvis-17",
+    "kind": "reported_value",
+    "question": "Which SnSe calculations report an OptB88-vdW gap of 1.106 eV?",
+    "query": "SnSe 1.106 eV band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "SnSe"
+    },
+    "relevant": {
+      "JVASP-6025": 3,
+      "JVASP-60604": 3,
+      "JVASP-76659": 3
+    }
+  },
+  {
+    "id": "jarvis-18",
+    "kind": "reported_value",
+    "question": "Which BN calculation is the source of the reported 4.484 eV gap?",
+    "query": "BN 4.484 eV band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "BN"
+    },
+    "relevant": {
+      "JVASP-688": 3
+    }
+  },
+  {
+    "id": "jarvis-19",
+    "kind": "source_reference",
+    "question": "Within the CuBr records, locate the calculation identified as JVASP-60257.",
+    "query": "CuBr JVASP-60257",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "CuBr"
+    },
+    "relevant": {
+      "JVASP-60257": 3
+    }
+  },
+  {
+    "id": "jarvis-20",
+    "kind": "reported_value",
+    "question": "Find the TiS2 calculation whose reported OptB88-vdW gap is 0.05 eV.",
+    "query": "TiS2 0.05 eV gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "TiS2"
+    },
+    "relevant": {
+      "JVASP-774": 3
+    }
+  },
+  {
+    "id": "jarvis-21",
+    "kind": "negative_scope",
+    "question": "Show the band gap for calculation JVASP-999999999 in this release.",
+    "query": "JVASP-999999999 band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "context": {
+        "jid": "JVASP-999999999"
+      }
+    },
+    "relevant": {}
+  },
+  {
+    "id": "jarvis-22",
+    "kind": "negative_scope",
+    "question": "Find a GaSe band gap record from an HSE06 calculation within this imported collection.",
+    "query": "GaSe HSE06 band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "HSE06",
+      "scale": "eV",
+      "subject": "GaSe"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "jarvis-23",
+    "kind": "negative_scope",
+    "question": "Find BN band gap rows stored in kelvin in this collection.",
+    "query": "BN band gap kelvin",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "K",
+      "subject": "BN"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "jarvis-24",
+    "kind": "before_publication",
+    "question": "Which BN records from this exact Figshare version were available at 18:44:40 UTC on 12 December 2022?",
+    "query": "BN band gap",
+    "filters": {
+      "variable": "band gap",
+      "method": "OptB88-vdW",
+      "scale": "eV",
+      "subject": "BN",
+      "known_at": "2022-12-12T18:44:40Z"
+    },
+    "relevant": {}
+  }
+]

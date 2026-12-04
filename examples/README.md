@@ -33,3 +33,18 @@ PYTHONPATH=python python examples/agicam_wheat.py --wheat spring --variety 9 --s
 Pass `--spring-csv` or `--winter-csv` with an unchanged copy of the corresponding publisher file to use the original data. Pass both flags to include both files. The adapter verifies their published MD5 checksums and records a SHA-256 digest for each file. It reads local bytes and builds a temporary ledger for the requested selectors and cutoff. Use variety, sensor and VI filters to keep a first run small. [Spring CSV](https://zenodo.org/records/17970104/files/Spring_wheat_data.csv?download=1), [winter CSV](https://zenodo.org/records/17970104/files/Winter_wheat_data.csv?download=1).
 
 The adapter stores one observation for the mean vegetation index per source line and retains the original capture hour as metadata. It uses the UTC midnight boundary as an internal key for the calendar day. This encoding supports day-level cutoffs without assigning an offset to the source's capture hour. The source provides acquisition dates. The example uses the ledger's local ingestion time for recording and omits it from the returned evidence packet. Plot-level heading and yield fields repeat across captures, so the adapter leaves them in the source CSV. The excerpt demonstrates field mapping, retrieval and provenance on published rows. Real-world ranking and historical correction behavior require separate validation. [Dataset and column definitions](https://zenodo.org/records/17970104).
+
+## Portable packets from published datasets
+
+- The [AGIcam v1 packet](data/agicam-v1-evidence.json) contains the SAVI mean of 0.48682 from line 49 of the spring wheat CSV. UCDE converted the original CSV row into a text observation and retained its capture day, original line, and file digest. The source dataset is by Worasit Sangjan, Nisit Pukrongta, Trevor Buchanan, Arron Carter, Michael Pumphrey, and Sindhuja Sankaran. [AGIcam v1](https://zenodo.org/records/17970104) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- The [JARVIS v7 packet](data/jarvis-v7-evidence.json) contains the 1.167 eV OptB88-vdW band gap for `JVASP-6826`, published as `Bi2Se2Te` in v7. UCDE selected the v7 version after loading both v7 and v8, and converted the published fields into a text observation with its calculation ID and archive digest. The source dataset is by Kamal Choudhary. [JARVIS v7](https://doi.org/10.6084/m9.figshare.6815705.v7) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Verify both files from the repository root with the digests below. Verification reads only the packet file.
+
+```powershell
+$env:PYTHONPATH = 'python'
+python -m ucde verify-packet examples/data/agicam-v1-evidence.json --expected-sha256 16a430dfcd8271a87cdb9f0dbe336b6e44167cb35dc1839819932dd915f66cf7
+python -m ucde verify-packet examples/data/jarvis-v7-evidence.json --expected-sha256 6c09db639794496391d369ba4cbd87926b1bccfbc6723849da356debf3f53f1e
+```
+
+To regenerate the examples, run `python -m benchmarks.real_data.sources --include-jarvis-previous` and then `python -m benchmarks.real_data.packet_examples --output-dir packet-output`, where `packet-output` is an existing directory. Each run builds temporary ledgers from all 21,280 AGIcam rows and both pinned JARVIS releases.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compare verified historical packets offline and report field-level changes in evidence, citations, revisions, and ranking.
+- Export versioned historical evidence packets with citations and verify their SHA-256 offline with `ucde verify-packet` or the Python SDK.
+- Add atomic evidence batches, exact historical ID lookup, and verification against two archived JARVIS dataset releases.
+- Add inclusive observation-date bounds and nearest-date ranking to the Python SDK, CLI, and MCP search tool.
+- Add reproducible tests on pinned public research data, including an independent AGIcam date-window holdout and direct citation checks.
 - Open every evidence file defensively. The schema stored in a file may not call functions or virtual tables that SQLite has not marked safe (`trusted_schema=OFF`), no statement can attach another database, and on Python 3.12+ SQLite's defensive mode blocks schema edits and direct writes to the search index's internal tables. A file that defines a trigger or view, or replaces a core table with a view or virtual table, is refused before use.
 - Add `MemoryStore.verify()` and `ucde verify`, a read-only audit. It runs SQLite's integrity check, then re-derives the ledger invariants from the stored payloads: consecutive revisions per observation, recording times in order and within the clock watermark, valid retractions and restorations, payloads in validated form, and index columns, token counts, search entries and embedding dimensions that match them. `ucde verify` exits 1 when it finds a problem. A malformed file produces a report, not a traceback.
 - Add `ucde.__version__`, `ucde --version` and `ucde-mcp --version`. The package metadata reads its version from `ucde.__version__`.

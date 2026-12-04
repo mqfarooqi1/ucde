@@ -1,0 +1,77 @@
+{
+  "format": "ucde.evidence-packet.v1",
+  "payload": {
+    "request": {
+      "query": "SAVI",
+      "known_at": "2025-12-18T01:25:37.791879Z",
+      "observed_after": null,
+      "observed_before": null,
+      "target_at": null,
+      "context": {
+        "source_collection": "agicam-17970104",
+        "source_line": "49",
+        "wheat": "spring"
+      },
+      "subject": null,
+      "variable": null,
+      "method": null,
+      "scale": null,
+      "strategy": "adaptive",
+      "limit": 1,
+      "candidate_limit": 200
+    },
+    "result": {
+      "hits": [
+        {
+          "revision": {
+            "evidence": {
+              "id": "agicam-17970104-spring-49",
+              "text": "AGIcam spring wheat vegetation index SAVI mean 0.48682.",
+              "subject": "9",
+              "variable": "SAVI mean",
+              "method": "AGIcam image vegetation index",
+              "scale": "dimensionless",
+              "observed_at": "2022-06-28T00:00:00.000000Z",
+              "source": "https://zenodo.org/records/17970104/files/Spring_wheat_data.csv?download=1",
+              "locator": "Spring_wheat_data.csv:line:49",
+              "context": {
+                "capture_date": "2022-06-28",
+                "capture_hour": "13",
+                "observation_time_encoding": "calendar_day_utc_boundary",
+                "observation_time_precision": "day",
+                "published_doi": "10.5281/zenodo.17970104",
+                "publisher_md5": "268d9b633b40e41ac3d1847e14fcd802",
+                "rep_pic": "1",
+                "rep_var": "1",
+                "sensor": "AG13",
+                "source_collection": "agicam-17970104",
+                "source_file": "Spring_wheat_data.csv",
+                "source_integrity": "published_md5_verified",
+                "source_line": "49",
+                "source_release": "zenodo-v1",
+                "vi": "SAVI",
+                "wheat": "spring"
+              },
+              "confidence": 0.5,
+              "importance": 0.5,
+              "source_sha256": "297e2733b09fcc93f6ed7e25ae59cb7c513e995f50d38b2b243772bc60e92950"
+            },
+            "revision": 1,
+            "recorded_at": "2025-12-18T01:25:37.791879Z",
+            "retracted": false,
+            "restored_from": null
+          },
+          "score": 0.788472479098771,
+          "lexical_rank": 1,
+          "dense_similarity": null,
+          "temporal": 0.08981652732514102,
+          "quality": 0.5
+        }
+      ],
+      "lexical_candidates": 1,
+      "dense_candidates": 0,
+      "vector_scan_truncated": false
+    }
+  },
+  "sha256": "16a430dfcd8271a87cdb9f0dbe336b6e44167cb35dc1839819932dd915f66cf7"
+}

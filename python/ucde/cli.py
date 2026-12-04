@@ -1,6 +1,7 @@
 """Command-line access to the evidence ledger and optional local inference."""
 
 import argparse
+from contextlib import suppress
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -10,11 +11,32 @@ import sys
 from . import __version__
 from .model import ConflictError, Evidence, ValidationError, bounded_integer, validated_evidence
 from .ollama import DEFAULT_TIMEOUT, DEFAULT_URL, OllamaClient, OllamaError
+from .packet import PACKET_MAX_BYTES, PACKET_STRATEGIES, compare_packets, export_packet, verify_packet
 from .ranking import STRATEGIES
 from .store import MAX_REVISION, MemoryStore
 
 
 MAX_INPUT_BYTES = 1024 * 1024
+
+
+def _add_search_arguments(parser: argparse.ArgumentParser, *, portable: bool) -> None:
+    parser.add_argument("query", help="search text, or an empty string to browse")
+    parser.add_argument("--context", action="append", default=[], metavar="KEY=VALUE")
+    for selector in ("subject", "variable", "method", "scale"):
+        parser.add_argument(f"--{selector}")
+    for cutoff, description in (
+        ("known-at", "inclusive upper bound on recording time"),
+        ("observed-after", "inclusive lower bound on observation time"),
+        ("observed-before", "inclusive upper bound on observation time"),
+        ("target-at", "observation time to rank towards"),
+    ):
+        parser.add_argument(f"--{cutoff}", metavar="ISO_8601", help=description,
+                            required=portable and cutoff == "known-at")
+    strategies = PACKET_STRATEGIES if portable else STRATEGIES
+    parser.add_argument("--strategy", choices=sorted(strategies), default="adaptive",
+                        help="ranking strategy (nearest requires --target-at)")
+    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--candidate-limit", type=int, default=200)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -24,25 +46,33 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="initialize an evidence database")
     verify = commands.add_parser("verify", help="audit the file and ledger invariants; exit 1 on any problem")
-    verify.add_argument("--max-problems", type=int, default=100, metavar="N")
+    verify.add_argument("--max-problems", type=int, metavar="N", help="maximum reported ledger problems (default: 100)")
+    verify.add_argument("file", nargs="?", type=Path, help="packet file, equivalent to verify-packet")
+    verify.add_argument("--expected-sha256", help="independently obtained packet digest")
 
     put = commands.add_parser("put", help="write evidence or append a correction")
     put.add_argument("file", help="UTF-8 evidence JSON file, or - for standard input")
     put.add_argument("--expected-revision", type=int, default=0)
 
     search = commands.add_parser("search", help="retrieve eligible evidence")
-    search.add_argument("query", help="search text, or an empty string to browse")
-    search.add_argument("--context", action="append", default=[], metavar="KEY=VALUE")
-    for selector in ("subject", "variable", "method", "scale"):
-        search.add_argument(f"--{selector}")
-    for cutoff in ("known-at", "observed-before", "target-at"):
-        search.add_argument(f"--{cutoff}", metavar="ISO_8601")
-    search.add_argument("--strategy", choices=sorted(STRATEGIES), default="adaptive")
-    search.add_argument("--limit", type=int, default=10)
-    search.add_argument("--candidate-limit", type=int, default=200)
+    _add_search_arguments(search, portable=False)
     search.add_argument("--vector-scan-limit", type=int, default=5000)
     search.add_argument("--embedding", type=Path, help="JSON file containing an explicit query vector")
     search.add_argument("--embedding-space", help="identifier of the supplied vector's embedding space")
+
+    export = commands.add_parser("export", help="export a historical evidence packet")
+    _add_search_arguments(export, portable=True)
+    export.add_argument("--output", type=Path, metavar="NEW_PATH", help="write UTF-8 JSON to a new file")
+
+    verify_packet_command = commands.add_parser("verify-packet", help="verify an evidence packet offline")
+    verify_packet_command.add_argument("file", type=Path, help="UTF-8 packet JSON file")
+    verify_packet_command.add_argument("--expected-sha256", help="independently obtained packet digest")
+
+    compare = commands.add_parser("compare", help="compare two evidence packets offline")
+    compare.add_argument("before", type=Path, help="UTF-8 JSON file for the baseline packet")
+    compare.add_argument("after", type=Path, help="UTF-8 JSON file for the comparison packet")
+    compare.add_argument("--before-sha256", help="independently obtained baseline packet digest")
+    compare.add_argument("--after-sha256", help="independently obtained comparison packet digest")
 
     commands.add_parser("history", help="show all revisions for an evidence ID").add_argument("id")
     retract = commands.add_parser("retract", help="append a retraction")
@@ -99,13 +129,23 @@ def _read_json(path: str | Path) -> object:
     return json.loads(_read_input(path), object_pairs_hook=_unique_object, parse_constant=invalid_constant)
 
 
-def _search(store: MemoryStore, args: argparse.Namespace) -> dict:
+def _search_options(args: argparse.Namespace) -> dict:
     context = {}
     for item in args.context:
         key, separator, value = item.partition("=")
         if not separator or not key or not value or key in context:
             raise ValidationError("--context requires a distinct KEY=VALUE for each entry")
         context[key] = value
+    return {
+        "context": context, "subject": args.subject, "variable": args.variable, "method": args.method,
+        "scale": args.scale, "known_at": args.known_at, "observed_after": args.observed_after,
+        "observed_before": args.observed_before, "target_at": args.target_at,
+        "limit": args.limit, "candidate_limit": args.candidate_limit, "strategy": args.strategy,
+    }
+
+
+def _search(store: MemoryStore, args: argparse.Namespace) -> dict:
+    options = _search_options(args)
     embedding = None
     if args.embedding is not None:
         vector = _read_json(args.embedding)
@@ -113,14 +153,48 @@ def _search(store: MemoryStore, args: argparse.Namespace) -> dict:
             raise ValidationError("--embedding must contain a JSON array")
         embedding = vector
     return asdict(store.search(
-        args.query, context=context, subject=args.subject, variable=args.variable, method=args.method,
-        scale=args.scale, known_at=args.known_at, observed_before=args.observed_before, target_at=args.target_at,
-        limit=args.limit, candidate_limit=args.candidate_limit, vector_scan_limit=args.vector_scan_limit,
-        strategy=args.strategy, embedding=embedding, embedding_space=args.embedding_space,
+        args.query, **options, vector_scan_limit=args.vector_scan_limit,
+        embedding=embedding, embedding_space=args.embedding_space,
     ))
 
 
-def _ledger(args: argparse.Namespace) -> dict | list:
+def _export(store: MemoryStore, args: argparse.Namespace) -> dict | None:
+    packet = export_packet(store, args.query, **_search_options(args))
+    encoded = (json.dumps(packet, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
+    if len(encoded) > PACKET_MAX_BYTES:
+        raise ValidationError("export exceeds the packet verification size limit")
+    if args.output is None:
+        sys.stdout.buffer.write(encoded)
+        return None
+    output = args.output.open("xb")
+    try:
+        with output as destination:
+            destination.write(encoded)
+    except (OSError, KeyboardInterrupt):
+        with suppress(OSError):
+            args.output.unlink()
+        raise
+    return {"path": str(args.output), "sha256": packet["sha256"]}
+
+
+def _read_packet(path: Path) -> bytes:
+    with path.open("rb") as source:
+        return source.read(PACKET_MAX_BYTES + 1)
+
+
+def _verify(args: argparse.Namespace) -> dict:
+    packet = verify_packet(_read_packet(args.file), expected_sha256=args.expected_sha256)
+    return {"status": "verified", "sha256": packet["sha256"]}
+
+
+def _compare(args: argparse.Namespace) -> dict:
+    return compare_packets(
+        _read_packet(args.before), _read_packet(args.after),
+        before_sha256=args.before_sha256, after_sha256=args.after_sha256,
+    )
+
+
+def _ledger(args: argparse.Namespace) -> dict | list | None:
     if args.command == "put":
         values = _read_json(args.file)
         if not isinstance(values, dict):
@@ -135,16 +209,19 @@ def _ledger(args: argparse.Namespace) -> dict | list:
     elif args.command in {"retract", "restore", "purge"} and not args.db.is_file():
         raise FileNotFoundError("evidence store does not exist")
 
-    store = MemoryStore(args.db, read_only=args.command in {"search", "history", "verify"})
+    store = MemoryStore(args.db, read_only=args.command in {"search", "history", "export", "verify"})
     match args.command:
         case "init":
             return {"database": str(store.path)}
         case "verify":
-            return asdict(store.verify(max_problems=args.max_problems))
+            limit = args.max_problems if args.max_problems is not None else 100
+            return asdict(store.verify(max_problems=limit))
         case "put":
             return asdict(store.put(evidence, expected_revision=args.expected_revision))
         case "search":
             return _search(store, args)
+        case "export":
+            return _export(store, args)
         case "history":
             return [asdict(revision) for revision in store.history(args.id)]
         case "retract":
@@ -163,10 +240,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     inference = args.command in {"models", "generate"}
-    if not inference and args.db is None:
+    packet_verification = args.command == "verify-packet" or (args.command == "verify" and args.file is not None)
+    if args.command == "verify":
+        if packet_verification and (args.db is not None or args.max_problems is not None):
+            parser.error("--db and --max-problems apply to the ledger audit")
+        if not packet_verification and args.expected_sha256 is not None:
+            parser.error("--expected-sha256 requires a packet file")
+    if not (inference or packet_verification or args.command == "compare") and args.db is None:
         parser.error("ledger commands require --db PATH before the subcommand")
 
-    payload: dict | list
+    payload: dict | list | None
     try:
         if inference:
             client = OllamaClient(args.url, timeout=args.timeout)
@@ -175,10 +258,15 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 prompt = _read_input("-") if args.stdin else args.prompt
                 payload = client.generate(args.model, prompt)
+        elif packet_verification:
+            payload = _verify(args)
+        elif args.command == "compare":
+            payload = _compare(args)
         else:
             payload = _ledger(args)
-        print(json.dumps(payload, allow_nan=False))
-        if args.command == "verify" and isinstance(payload, dict) and not payload["ok"]:
+        if payload is not None:
+            print(json.dumps(payload, allow_nan=False))
+        if args.command == "verify" and not packet_verification and isinstance(payload, dict) and not payload["ok"]:
             return 1
     except ConflictError as error:
         print(f"ucde: revision conflict: {error}", file=sys.stderr)

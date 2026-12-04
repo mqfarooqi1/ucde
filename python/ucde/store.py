@@ -1,7 +1,7 @@
 """Transactional, model-independent evidence memory on SQLite."""
 
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
@@ -14,10 +14,11 @@ import sqlite3
 import sys
 
 from .model import (
-    ConflictError, Evidence, Revision, SearchResult, ValidationError, VerificationReport, bounded_integer,
+    ConflictError, Evidence, EvidenceRetraction, EvidenceWrite, Revision, SearchResult, ValidationError,
+    VerificationReport, bounded_integer,
     checked_context, checked_text, checked_vector, timestamp, unit_vector, validated_evidence,
 )
-from .ranking import Candidate, STRATEGIES, bm25, rank, tokens
+from .ranking import Candidate, STRATEGIES, bm25, date_distance, rank, tokens
 
 
 APPLICATION_ID = 0x55434445
@@ -75,6 +76,12 @@ def _decode(row: sqlite3.Row) -> Revision:
         payload["embedding"] = tuple(payload["embedding"])
     return Revision(Evidence(**payload), row["revision"], row["recorded_at"], bool(row["retracted"]),
                     row["restored_from"])
+
+
+def _revisions(connection: sqlite3.Connection, row_ids: list[int]) -> dict[int, Revision]:
+    rows = connection.execute("SELECT * FROM evidence_revision WHERE row_id IN (SELECT value FROM json_each(?))",
+                              (json.dumps(row_ids),))
+    return {row["row_id"]: _decode(row) for row in rows}
 
 
 def _harden(connection: sqlite3.Connection) -> None:
@@ -279,8 +286,7 @@ class MemoryStore:
         if row is not None and row[0] != len(vector):
             raise ValidationError("embedding dimension does not match its space")
 
-    def _append(self, connection: sqlite3.Connection, evidence: Evidence, previous: Revision | None,
-                *, retracted: bool = False, restored_from: int | None = None) -> Revision:
+    def _reserve_commit(self, connection: sqlite3.Connection) -> tuple[str, int]:
         last_clock, last_recorded, revision_floor = connection.execute(
             "SELECT last_clock, last_recorded, revision_floor FROM ledger_state WHERE singleton = 1"
         ).fetchone()
@@ -293,7 +299,14 @@ class MemoryStore:
                 recorded = timestamp(datetime.fromisoformat(last_recorded) + timedelta(microseconds=1), "recorded_at")
             except OverflowError as error:
                 raise ConflictError("recording clock has reached its maximum value") from error
-        number = previous.revision + 1 if previous else int(revision_floor)
+        connection.execute("UPDATE ledger_state SET last_clock = ?, last_recorded = ? WHERE singleton = 1",
+                           (wall_time, recorded))
+        return recorded, int(revision_floor)
+
+    def _append(self, connection: sqlite3.Connection, evidence: Evidence, previous: Revision | None,
+                recorded: str, revision_floor: int, *, retracted: bool = False,
+                restored_from: int | None = None) -> Revision:
+        number = previous.revision + 1 if previous else revision_floor
         bounded_integer(number, "new revision", 1, MAX_REVISION)
         if evidence.embedding is not None:
             self._check_dimension(connection, evidence.embedding_space, evidence.embedding)
@@ -310,15 +323,58 @@ class MemoryStore:
         if not retracted:
             connection.execute("INSERT INTO evidence_fts(rowid, body) VALUES (?, ?)",
                                (cursor.lastrowid, " ".join(words)))
-        connection.execute("UPDATE ledger_state SET last_clock = ?, last_recorded = ? WHERE singleton = 1",
-                           (wall_time, recorded))
         return Revision(evidence, number, recorded, retracted, restored_from)
 
     def put(self, evidence: Evidence, *, expected_revision: int = 0) -> Revision:
-        value = validated_evidence(evidence)
+        return self.apply_batch((EvidenceWrite(evidence, expected_revision),))[0]
+
+    def apply_batch(self, changes: Iterable[EvidenceWrite | EvidenceRetraction]) -> tuple[Revision, ...]:
+        """Commit one revision per ID atomically at a shared recording timestamp."""
+        pending: dict[str, EvidenceWrite | EvidenceRetraction] = {}
+        for change in changes:
+            if isinstance(change, EvidenceWrite):
+                change = replace(change, evidence=validated_evidence(change.evidence))
+                identifier = change.evidence.id
+            elif isinstance(change, EvidenceRetraction):
+                identifier = checked_text(change.id, "id")
+            else:
+                raise ValidationError("a batch accepts only evidence writes and retractions")
+            if identifier in pending:
+                raise ValidationError(f"duplicate evidence ID in batch: {identifier}")
+            pending[identifier] = change
+        if not pending:
+            return ()
+
         with self._transaction(write=True) as connection:
-            previous = self._latest(connection, value.id, expected_revision)
-            return self._append(connection, value, previous)
+            resolved: list[tuple[Evidence, Revision | None, bool]] = []
+            for identifier, change in pending.items():
+                previous = self._latest(connection, identifier, change.expected_revision)
+                if isinstance(change, EvidenceWrite):
+                    resolved.append((change.evidence, previous, False))
+                else:
+                    if previous is None or previous.retracted:
+                        raise ConflictError("retraction requires an active observation")
+                    value = validated_evidence(replace(previous.evidence, source=change.source, locator=change.locator,
+                                                       source_sha256=change.source_sha256))
+                    resolved.append((value, previous, True))
+            recorded, revision_floor = self._reserve_commit(connection)
+            return tuple(
+                self._append(connection, value, previous, recorded, revision_floor, retracted=retracted)
+                for value, previous, retracted in resolved
+            )
+
+    def get(self, id: str, *, known_at: datetime | str | None = None) -> Revision | None:
+        """Look up the active revision by ID at a recording cutoff."""
+        checked_text(id, "id")
+        cutoff = timestamp(known_at, "known_at") if known_at is not None else None
+        with self._transaction() as connection:
+            if cutoff is None:
+                row = connection.execute("SELECT * FROM evidence_revision WHERE id = ? ORDER BY revision DESC LIMIT 1",
+                                         (id,)).fetchone()
+            else:
+                row = connection.execute("""SELECT * FROM evidence_revision WHERE id = ? AND recorded_at <= ?
+                                         ORDER BY recorded_at DESC, revision DESC LIMIT 1""", (id, cutoff)).fetchone()
+            return _decode(row) if row is not None and not row["retracted"] else None
 
     def history(self, id: str, *, after_revision: int = 0, limit: int | None = None) -> tuple[Revision, ...]:
         checked_text(id, "id")
@@ -332,12 +388,7 @@ class MemoryStore:
             return tuple(_decode(row) for row in rows)
 
     def retract(self, id: str, *, expected_revision: int, source: str, locator: str) -> Revision:
-        with self._transaction(write=True) as connection:
-            previous = self._latest(connection, id, expected_revision)
-            if previous is None or previous.retracted:
-                raise ConflictError("retraction requires an active observation")
-            value = validated_evidence(replace(previous.evidence, source=source, locator=locator, source_sha256=None))
-            return self._append(connection, value, previous, retracted=True)
+        return self.apply_batch((EvidenceRetraction(id, expected_revision, source, locator),))[0]
 
     def restore(self, id: str, revision: int, *, expected_revision: int, source: str, locator: str) -> Revision:
         bounded_integer(revision, "revision", 1, MAX_REVISION)
@@ -349,7 +400,8 @@ class MemoryStore:
                 raise ConflictError("restoration requires a retained, active revision")
             value = validated_evidence(replace(_decode(row).evidence, source=source, locator=locator,
                                                source_sha256=None))
-            return self._append(connection, value, previous, restored_from=revision)
+            recorded, revision_floor = self._reserve_commit(connection)
+            return self._append(connection, value, previous, recorded, revision_floor, restored_from=revision)
 
     def purge(self, id: str, *, expected_revision: int) -> bool:
         with self._transaction(write=True) as connection:
@@ -396,7 +448,7 @@ class MemoryStore:
 
     @staticmethod
     def _lexical(connection: sqlite3.Connection, snapshot: str, params: list[str], terms: list[str],
-                 budget: int) -> dict[int, Candidate]:
+                 budget: int, nearest_to: datetime | None = None) -> dict[int, Candidate]:
         if not terms:
             return {}
         match = " OR ".join(f'"{term}"' for term in terms)
@@ -424,15 +476,22 @@ class MemoryStore:
             return (-bm25(counts, length, average, documents, frequencies), -observed.toordinal(),
                     -observed.hour, -observed.minute, -observed.second, -observed.microsecond, id)
 
-        chosen = [item[0] for item in nsmallest(budget, matches, key=key)]
-        selected = connection.execute("SELECT * FROM evidence_revision WHERE row_id IN (SELECT value FROM json_each(?))",
-                                      (json.dumps(chosen),))
-        revisions = {row["row_id"]: _decode(row) for row in selected}
-        return {row_id: Candidate(revisions[row_id], lexical_rank=index) for index, row_id in enumerate(chosen, 1)}
+        selected: Iterator[tuple[int, tuple]]
+        if nearest_to is None:
+            selected = enumerate(nsmallest(budget, matches, key=key), 1)
+        else:
+            lexical_order = enumerate(sorted(matches, key=key), 1)
+            closest = nsmallest(budget, lexical_order,
+                                key=lambda item: (date_distance(item[1][1], nearest_to), item[0]))
+            selected = iter(closest)
+        chosen = {item[0]: index for index, item in selected}
+        revisions = _revisions(connection, list(chosen))
+        return {row_id: Candidate(revisions[row_id], lexical_rank=index) for row_id, index in chosen.items()}
 
     @staticmethod
     def _dense(connection: sqlite3.Connection, snapshot: str, params: list[str], vector: tuple[float, ...],
-               space: str, budget: int, scan_budget: int) -> tuple[list[tuple[float, int, Revision]], bool]:
+               space: str, budget: int, scan_budget: int,
+               nearest_to: datetime | None = None) -> tuple[list[tuple[float, int, Revision]], bool]:
         query = unit_vector(vector)
         rows = connection.execute(snapshot + """
             SELECT * FROM eligible WHERE embedding_space = ? ORDER BY observed_at DESC, id ASC LIMIT ?
@@ -454,12 +513,32 @@ class MemoryStore:
                 if similarity > 0:
                     yield similarity, index, row["row_id"], revision
 
-        top = nsmallest(budget, positive_matches(), key=lambda match: (-match[0], match[1]))
+        if nearest_to is None:
+            top = nsmallest(budget, positive_matches(), key=lambda match: (-match[0], match[1]))
+        else:
+            top = nsmallest(budget, positive_matches(), key=lambda match: (
+                date_distance(match[3].evidence.observed_at, nearest_to), -match[0], match[1],
+            ))
         return [(similarity, row_id, revision) for similarity, _, row_id, revision in top], truncated
+
+    @staticmethod
+    def _browse(connection: sqlite3.Connection, snapshot: str, params: list[str], budget: int,
+                nearest_to: datetime | None) -> dict[int, Candidate]:
+        if nearest_to is None:
+            rows = connection.execute(snapshot + """
+                SELECT * FROM eligible ORDER BY observed_at DESC, id ASC LIMIT ?
+            """, [*params, budget])
+            return {row["row_id"]: Candidate(_decode(row)) for row in rows}
+        dates = connection.execute(snapshot + """
+            SELECT row_id, observed_at FROM eligible ORDER BY observed_at DESC, id ASC
+        """, params)
+        chosen = [row[0] for row in nsmallest(budget, dates, key=lambda row: date_distance(row[1], nearest_to))]
+        return {row_id: Candidate(revision) for row_id, revision in _revisions(connection, chosen).items()}
 
     def search(self, query: str, *, context: dict[str, str] | None = None, subject: str | None = None,
                variable: str | None = None, method: str | None = None, scale: str | None = None,
-               known_at: datetime | str | None = None, observed_before: datetime | str | None = None,
+               known_at: datetime | str | None = None, observed_after: datetime | str | None = None,
+               observed_before: datetime | str | None = None,
                target_at: datetime | str | None = None, limit: int = 10, candidate_limit: int = 200,
                vector_scan_limit: int = 5000, strategy: str = "adaptive", embedding: list[float] | tuple[float, ...] | None = None,
                embedding_space: str | None = None) -> SearchResult:
@@ -473,8 +552,15 @@ class MemoryStore:
         terms = list(dict.fromkeys(tokens(query)))[:64]
         vector = checked_vector(embedding, embedding_space)
         target = timestamp(target_at, "target_at") if target_at is not None else None
+        if strategy == "nearest" and target is None:
+            raise ValidationError("nearest search requires target_at")
+        nearest_to = datetime.fromisoformat(target) if strategy == "nearest" and target is not None else None
         selectors = []
         snapshot = SNAPSHOT
+        lower_bound = timestamp(observed_after, "observed_after") if observed_after is not None else None
+        if lower_bound is not None:
+            snapshot += " AND r.observed_at >= ?"
+            selectors.append(lower_bound)
         for name, value in (("subject", subject), ("variable", variable), ("method", method), ("scale", scale)):
             if value is not None:
                 snapshot += f" AND json_extract(r.payload, '$.{name}') = ?"
@@ -490,22 +576,21 @@ class MemoryStore:
             else:
                 known = timestamp(known_at, "known_at")
             observed = timestamp(observed_before, "observed_before") if observed_before is not None else known
+            if observed_before is not None and lower_bound is not None and lower_bound > observed:
+                raise ValidationError("observed_after must be at or before observed_before")
             params = [known, observed, *selectors]
-            candidates = self._lexical(connection, snapshot, params, terms, candidate_limit)
+            candidates = self._lexical(connection, snapshot, params, terms, candidate_limit, nearest_to)
             lexical_count = len(candidates)
             dense_count = 0
             truncated = False
             if vector is not None and embedding_space is not None:
                 self._check_dimension(connection, embedding_space, vector, known)
                 dense, truncated = self._dense(connection, snapshot, params, vector, embedding_space,
-                                               candidate_limit, vector_scan_limit)
+                                               candidate_limit, vector_scan_limit, nearest_to)
                 dense_count = len(dense)
                 for similarity, row_id, revision in dense:
                     candidates.setdefault(row_id, Candidate(revision)).dense_similarity = similarity
             if not query and not candidates:
-                rows = connection.execute(snapshot + """
-                    SELECT * FROM eligible ORDER BY observed_at DESC, id ASC LIMIT ?
-                """, [*params, candidate_limit])
-                candidates = {row["row_id"]: Candidate(_decode(row)) for row in rows}
+                candidates = self._browse(connection, snapshot, params, candidate_limit, nearest_to)
             hits = rank(list(candidates.values()), strategy, observed, target)[:limit]
             return SearchResult(tuple(hits), lexical_count, dense_count, truncated)

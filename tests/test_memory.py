@@ -111,6 +111,61 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(old.hits[0].revision.evidence.id, dated.id)
         self.assertEqual(recent.hits[0].revision.evidence.id, "recent")
 
+    def test_observation_window_is_inclusive_and_rejects_reversed_bounds(self) -> None:
+        for day in (1, 2, 3, 4):
+            self.store.put(replace(self.record, id=f"day-{day}", observed_at=instant(day)))
+        window = self.store.search("wheat", observed_after="2025-01-02T11:00:00+11:00", observed_before=instant(3))
+        self.assertEqual({hit.revision.evidence.id for hit in window.hits}, {"day-2", "day-3"})
+        self.assertEqual(self.store.search("wheat", known_at=instant(1), observed_after=instant(2)).hits, ())
+        with self.assertRaisesRegex(ValidationError, "observed_after"):
+            self.store.search("wheat", observed_after=instant(4), observed_before=instant(3))
+
+    def test_window_uses_corrected_observation_date_for_each_snapshot(self) -> None:
+        initial = self.store.put(self.record)
+        self.now = instant(12)
+        self.store.put(replace(self.record, observed_at=instant(1)), expected_revision=initial.revision)
+        cutoffs = {"observed_after": instant(2), "observed_before": instant(3)}
+        self.assertEqual(self.store.search("wheat", **cutoffs).hits, ())
+        archived = self.store.search("wheat", known_at=initial.recorded_at, **cutoffs)
+        self.assertEqual(archived.hits[0].revision.revision, initial.revision)
+
+    def test_nearest_target_selects_before_truncation_and_browses_by_exact_distance(self) -> None:
+        self.store.put(replace(self.record, id="near", observed_at=instant(2), text="Wheat at the target."))
+        self.store.put(replace(self.record, id="far", observed_at=instant(8), text="Wheat wheat wheat wheat"))
+        self.store.put(replace(self.record, id="out-of-scope", observed_at=instant(2), context={"field": "wet"}))
+        for query in ("wheat", ""):
+            hit = self.store.search(query, context={"field": "dry"}, target_at=instant(2),
+                                    strategy="nearest", limit=1, candidate_limit=1).hits[0]
+            self.assertEqual(hit.revision.evidence.id, "near")
+            self.assertEqual(hit.score, 1.0)
+        self.assertEqual(self.store.search("unmatched", target_at=instant(2), strategy="nearest").hits, ())
+        with self.assertRaisesRegex(ValidationError, "target_at"):
+            self.store.search("wheat", strategy="nearest")
+
+    def test_nearest_uses_lexical_tie_break_and_exact_microsecond_order(self) -> None:
+        self.store.put(replace(self.record, id="older", text="wheat wheat wheat wheat",
+                               observed_at="2025-01-02T00:00:00.000001Z"))
+        self.store.put(replace(self.record, id="newer", text="wheat",
+                               observed_at="2025-01-02T00:00:00.000003Z"))
+        midpoint = "2025-01-02T00:00:00.000002Z"
+        results = self.store.search("wheat", target_at=midpoint, strategy="nearest", limit=1, candidate_limit=1)
+        self.assertEqual(results.hits[0].revision.evidence.id, "older")
+        browse = self.store.search("", target_at=midpoint, strategy="nearest", limit=1, candidate_limit=1)
+        self.assertEqual(browse.hits[0].revision.evidence.id, "newer")
+
+    def test_nearest_dense_dates_respect_scope_and_report_scan_cap(self) -> None:
+        self.store.put(replace(self.record, id="earlier", embedding=(0.8, 0.6), embedding_space="fixture"))
+        self.store.put(replace(self.record, id="later", observed_at=instant(8),
+                               embedding=(1.0, 0.0), embedding_space="fixture"))
+        filters = {"target_at": instant(2), "strategy": "nearest", "candidate_limit": 1,
+                   "embedding": (1.0, 0.0), "embedding_space": "fixture"}
+        result = self.store.search("stature", **filters)
+        self.assertEqual(result.hits[0].revision.evidence.id, "earlier")
+        self.assertFalse(result.vector_scan_truncated)
+        truncated = self.store.search("stature", vector_scan_limit=1, **filters)
+        self.assertEqual(truncated.hits[0].revision.evidence.id, "later")
+        self.assertTrue(truncated.vector_scan_truncated)
+
     def test_invalid_input_and_clock_regression_do_not_commit(self) -> None:
         with self.assertRaises(ValidationError):
             self.store.put(replace(self.record, observed_at="2025-01-01"))

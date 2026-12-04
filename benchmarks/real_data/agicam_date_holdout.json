@@ -1,0 +1,587 @@
+[
+  {
+    "id": "agi-window-01",
+    "kind": "lower_endpoint",
+    "question": "Which AGIcam captures of mean NDVI in spring wheat genotype 6, camera AG18, variety replicate 2, image replicate 3 are closest to 2022-07-26 within 2022-07-26 through 2022-07-27, inclusive?",
+    "query": "NDVI",
+    "filters": {
+      "subject": "6",
+      "variable": "NDVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG18",
+        "rep_var": "2",
+        "rep_pic": "3",
+        "vi": "NDVI"
+      },
+      "observed_after": "2022-07-26T00:00:00Z",
+      "observed_before": "2022-07-27T00:00:00Z",
+      "target_at": "2022-07-26T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:6151": 3,
+      "Spring_wheat_data.csv:line:6158": 2
+    }
+  },
+  {
+    "id": "agi-window-02",
+    "kind": "lower_endpoint",
+    "question": "Which AGIcam captures of mean SR in spring wheat genotype 12, camera AG15, variety replicate 1, image replicate 3 are closest to 2022-07-08 within 2022-07-08 through 2022-07-10, inclusive?",
+    "query": "SR",
+    "filters": {
+      "subject": "12",
+      "variable": "SR mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG15",
+        "rep_var": "1",
+        "rep_pic": "3",
+        "vi": "SR"
+      },
+      "observed_after": "2022-07-08T00:00:00Z",
+      "observed_before": "2022-07-10T00:00:00Z",
+      "target_at": "2022-07-08T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:2836": 3,
+      "Spring_wheat_data.csv:line:2843": 2,
+      "Spring_wheat_data.csv:line:2696": 1
+    }
+  },
+  {
+    "id": "agi-window-03",
+    "kind": "upper_endpoint",
+    "question": "Which AGIcam captures of mean CI_GREEN in spring wheat genotype 1, camera AG16, variety replicate 1, image replicate 3 are closest to 2022-06-10 within 2022-06-09 through 2022-06-10, inclusive?",
+    "query": "CI_GREEN",
+    "filters": {
+      "subject": "1",
+      "variable": "CI_GREEN mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG16",
+        "rep_var": "1",
+        "rep_pic": "3",
+        "vi": "CI_GREEN"
+      },
+      "observed_after": "2022-06-09T00:00:00Z",
+      "observed_before": "2022-06-10T00:00:00Z",
+      "target_at": "2022-06-10T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:3292": 2,
+      "Spring_wheat_data.csv:line:3152": 3
+    }
+  },
+  {
+    "id": "agi-window-04",
+    "kind": "upper_endpoint",
+    "question": "Which AGIcam captures of mean RDVI in spring wheat genotype 3, camera AG22, variety replicate 3, image replicate 3 are closest to 2022-06-27 within 2022-06-24 through 2022-06-27, inclusive?",
+    "query": "RDVI",
+    "filters": {
+      "subject": "3",
+      "variable": "RDVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG22",
+        "rep_var": "3",
+        "rep_pic": "3",
+        "vi": "RDVI"
+      },
+      "observed_after": "2022-06-24T00:00:00Z",
+      "observed_before": "2022-06-27T00:00:00Z",
+      "target_at": "2022-06-27T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:8784": 1,
+      "Spring_wheat_data.csv:line:8791": 1,
+      "Spring_wheat_data.csv:line:8798": 2,
+      "Spring_wheat_data.csv:line:8805": 3
+    }
+  },
+  {
+    "id": "agi-window-05",
+    "kind": "interior_exact",
+    "question": "Which AGIcam captures of mean GNDVI in spring wheat genotype 7, camera AG13, variety replicate 1, image replicate 3 are closest to 2022-07-27 within 2022-07-26 through 2022-07-28, inclusive?",
+    "query": "GNDVI",
+    "filters": {
+      "subject": "7",
+      "variable": "GNDVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG13",
+        "rep_var": "1",
+        "rep_pic": "3",
+        "vi": "GNDVI"
+      },
+      "observed_after": "2022-07-26T00:00:00Z",
+      "observed_before": "2022-07-28T00:00:00Z",
+      "target_at": "2022-07-27T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:557": 2,
+      "Spring_wheat_data.csv:line:564": 3,
+      "Spring_wheat_data.csv:line:571": 2
+    }
+  },
+  {
+    "id": "agi-window-06",
+    "kind": "interior_exact",
+    "question": "Which AGIcam captures of mean EVI2 in spring wheat genotype 4, camera AG14, variety replicate 1, image replicate 4 are closest to 2022-06-20 within 2022-06-19 through 2022-06-23, inclusive?",
+    "query": "EVI2",
+    "filters": {
+      "subject": "4",
+      "variable": "EVI2 mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG14",
+        "rep_var": "1",
+        "rep_pic": "4",
+        "vi": "EVI2"
+      },
+      "observed_after": "2022-06-19T00:00:00Z",
+      "observed_before": "2022-06-23T00:00:00Z",
+      "target_at": "2022-06-20T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:1473": 2,
+      "Spring_wheat_data.csv:line:1480": 3,
+      "Spring_wheat_data.csv:line:1487": 2,
+      "Spring_wheat_data.csv:line:1494": 1,
+      "Spring_wheat_data.csv:line:1501": 1
+    }
+  },
+  {
+    "id": "agi-window-07",
+    "kind": "equidistant",
+    "question": "Which AGIcam captures of mean SAVI in spring wheat genotype 2, camera AG21, variety replicate 2, image replicate 3 are closest to 2022-07-13 within 2022-07-11 through 2022-07-14, inclusive?",
+    "query": "SAVI",
+    "filters": {
+      "subject": "2",
+      "variable": "SAVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG21",
+        "rep_var": "2",
+        "rep_pic": "3",
+        "vi": "SAVI"
+      },
+      "observed_after": "2022-07-11T00:00:00Z",
+      "observed_before": "2022-07-14T00:00:00Z",
+      "target_at": "2022-07-13T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:6853": 2,
+      "Spring_wheat_data.csv:line:6860": 3,
+      "Spring_wheat_data.csv:line:6874": 3
+    }
+  },
+  {
+    "id": "agi-window-08",
+    "kind": "equidistant",
+    "question": "Which AGIcam captures of mean NDVI in spring wheat genotype 11, camera AG17, variety replicate 2, image replicate 3 are closest to 2022-07-09 within 2022-07-08 through 2022-07-12, inclusive?",
+    "query": "NDVI",
+    "filters": {
+      "subject": "11",
+      "variable": "NDVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG17",
+        "rep_var": "2",
+        "rep_pic": "3",
+        "vi": "NDVI"
+      },
+      "observed_after": "2022-07-08T00:00:00Z",
+      "observed_before": "2022-07-12T00:00:00Z",
+      "target_at": "2022-07-09T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:4660": 3,
+      "Spring_wheat_data.csv:line:4457": 3,
+      "Spring_wheat_data.csv:line:4464": 2,
+      "Spring_wheat_data.csv:line:4471": 1
+    }
+  },
+  {
+    "id": "agi-window-09",
+    "kind": "off_center",
+    "question": "Which AGIcam captures of mean SAVI in spring wheat genotype 8, camera AG25, variety replicate 3, image replicate 2 are closest to 2022-06-09 within 2022-06-07 through 2022-06-10, inclusive?",
+    "query": "SAVI",
+    "filters": {
+      "subject": "8",
+      "variable": "SAVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG25",
+        "rep_var": "3",
+        "rep_pic": "2",
+        "vi": "SAVI"
+      },
+      "observed_after": "2022-06-07T00:00:00Z",
+      "observed_before": "2022-06-10T00:00:00Z",
+      "target_at": "2022-06-09T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:10759": 2,
+      "Spring_wheat_data.csv:line:10766": 3
+    }
+  },
+  {
+    "id": "agi-window-10",
+    "kind": "off_center",
+    "question": "Which AGIcam captures of mean RDVI in spring wheat genotype 5, camera AG24, variety replicate 3, image replicate 3 are closest to 2022-06-11 within 2022-06-08 through 2022-06-12, inclusive?",
+    "query": "RDVI",
+    "filters": {
+      "subject": "5",
+      "variable": "RDVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG24",
+        "rep_var": "3",
+        "rep_pic": "3",
+        "vi": "RDVI"
+      },
+      "observed_after": "2022-06-08T00:00:00Z",
+      "observed_before": "2022-06-12T00:00:00Z",
+      "target_at": "2022-06-11T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:10100": 2,
+      "Spring_wheat_data.csv:line:9946": 3
+    }
+  },
+  {
+    "id": "agi-window-11",
+    "kind": "lower_endpoint",
+    "question": "Which AGIcam captures of mean SR in winter wheat genotype 3, camera AG9, variety replicate 2, image replicate 3 are closest to 2022-07-29 within 2022-07-29 through 2022-07-30, inclusive?",
+    "query": "SR",
+    "filters": {
+      "subject": "3",
+      "variable": "SR mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG9",
+        "rep_var": "2",
+        "rep_pic": "3",
+        "vi": "SR"
+      },
+      "observed_after": "2022-07-29T00:00:00Z",
+      "observed_before": "2022-07-30T00:00:00Z",
+      "target_at": "2022-07-29T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:9744": 3,
+      "Winter_wheat_data.csv:line:9800": 2
+    }
+  },
+  {
+    "id": "agi-window-12",
+    "kind": "lower_endpoint",
+    "question": "Which AGIcam captures of mean EVI2 in winter wheat genotype 4, camera AG8, variety replicate 2, image replicate 3 are closest to 2022-07-24 within 2022-07-24 through 2022-07-27, inclusive?",
+    "query": "EVI2",
+    "filters": {
+      "subject": "4",
+      "variable": "EVI2 mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG8",
+        "rep_var": "2",
+        "rep_pic": "3",
+        "vi": "EVI2"
+      },
+      "observed_after": "2022-07-24T00:00:00Z",
+      "observed_before": "2022-07-27T00:00:00Z",
+      "target_at": "2022-07-24T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:7454": 3,
+      "Winter_wheat_data.csv:line:7482": 2,
+      "Winter_wheat_data.csv:line:7510": 1,
+      "Winter_wheat_data.csv:line:7538": 1
+    }
+  },
+  {
+    "id": "agi-window-13",
+    "kind": "upper_endpoint",
+    "question": "Which AGIcam captures of mean GNDVI in winter wheat genotype 7, camera AG11, variety replicate 3, image replicate 3 are closest to 2022-05-18 within 2022-05-17 through 2022-05-18, inclusive?",
+    "query": "GNDVI",
+    "filters": {
+      "subject": "7",
+      "variable": "GNDVI mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG11",
+        "rep_var": "3",
+        "rep_pic": "3",
+        "vi": "GNDVI"
+      },
+      "observed_after": "2022-05-17T00:00:00Z",
+      "observed_before": "2022-05-18T00:00:00Z",
+      "target_at": "2022-05-18T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:152": 2,
+      "Winter_wheat_data.csv:line:180": 3
+    }
+  },
+  {
+    "id": "agi-window-14",
+    "kind": "upper_endpoint",
+    "question": "Which AGIcam captures of mean CI_GREEN in winter wheat genotype 6, camera AG7, variety replicate 1, image replicate 3 are closest to 2022-06-07 within 2022-06-03 through 2022-06-07, inclusive?",
+    "query": "CI_GREEN",
+    "filters": {
+      "subject": "6",
+      "variable": "CI_GREEN mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG7",
+        "rep_var": "1",
+        "rep_pic": "3",
+        "vi": "CI_GREEN"
+      },
+      "observed_after": "2022-06-03T00:00:00Z",
+      "observed_before": "2022-06-07T00:00:00Z",
+      "target_at": "2022-06-07T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:4903": 1,
+      "Winter_wheat_data.csv:line:4931": 1,
+      "Winter_wheat_data.csv:line:4987": 2,
+      "Winter_wheat_data.csv:line:5015": 3
+    }
+  },
+  {
+    "id": "agi-window-15",
+    "kind": "interior_exact",
+    "question": "Which AGIcam captures of mean GNDVI in winter wheat genotype 2, camera AG4, variety replicate 1, image replicate 3 are closest to 2022-07-30 within 2022-07-29 through 2022-07-31, inclusive?",
+    "query": "GNDVI",
+    "filters": {
+      "subject": "2",
+      "variable": "GNDVI mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG4",
+        "rep_var": "1",
+        "rep_pic": "3",
+        "vi": "GNDVI"
+      },
+      "observed_after": "2022-07-29T00:00:00Z",
+      "observed_before": "2022-07-31T00:00:00Z",
+      "target_at": "2022-07-30T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:3567": 2,
+      "Winter_wheat_data.csv:line:3623": 3,
+      "Winter_wheat_data.csv:line:3651": 2
+    }
+  },
+  {
+    "id": "agi-window-16",
+    "kind": "interior_exact",
+    "question": "Which AGIcam captures of mean RDVI in winter wheat genotype 1, camera AG11, variety replicate 3, image replicate 3 are closest to 2022-05-19 within 2022-05-17 through 2022-05-20, inclusive?",
+    "query": "RDVI",
+    "filters": {
+      "subject": "1",
+      "variable": "RDVI mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG11",
+        "rep_var": "3",
+        "rep_pic": "3",
+        "vi": "RDVI"
+      },
+      "observed_after": "2022-05-17T00:00:00Z",
+      "observed_before": "2022-05-20T00:00:00Z",
+      "target_at": "2022-05-19T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:161": 1,
+      "Winter_wheat_data.csv:line:189": 2,
+      "Winter_wheat_data.csv:line:217": 3,
+      "Winter_wheat_data.csv:line:245": 2
+    }
+  },
+  {
+    "id": "agi-window-17",
+    "kind": "equidistant",
+    "question": "Which AGIcam captures of mean SR in winter wheat genotype 5, camera AG7, variety replicate 1, image replicate 2 are closest to 2022-06-17 within 2022-06-16 through 2022-06-18, inclusive?",
+    "query": "SR",
+    "filters": {
+      "subject": "5",
+      "variable": "SR mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG7",
+        "rep_var": "1",
+        "rep_pic": "2",
+        "vi": "SR"
+      },
+      "observed_after": "2022-06-16T00:00:00Z",
+      "observed_before": "2022-06-18T00:00:00Z",
+      "target_at": "2022-06-17T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:4450": 3,
+      "Winter_wheat_data.csv:line:4506": 3
+    }
+  },
+  {
+    "id": "agi-window-18",
+    "kind": "equidistant",
+    "question": "Which AGIcam captures of mean EVI2 in winter wheat genotype 8, camera AG8, variety replicate 2, image replicate 3 are closest to 2022-06-11 within 2022-06-08 through 2022-06-12, inclusive?",
+    "query": "EVI2",
+    "filters": {
+      "subject": "8",
+      "variable": "EVI2 mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG8",
+        "rep_var": "2",
+        "rep_pic": "3",
+        "vi": "EVI2"
+      },
+      "observed_after": "2022-06-08T00:00:00Z",
+      "observed_before": "2022-06-12T00:00:00Z",
+      "target_at": "2022-06-11T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:6980": 1,
+      "Winter_wheat_data.csv:line:7008": 2,
+      "Winter_wheat_data.csv:line:6280": 3,
+      "Winter_wheat_data.csv:line:6308": 3
+    }
+  },
+  {
+    "id": "agi-window-19",
+    "kind": "off_center",
+    "question": "Which AGIcam captures of mean CI_GREEN in winter wheat genotype 4, camera AG4, variety replicate 1, image replicate 2 are closest to 2022-05-31 within 2022-05-30 through 2022-06-02, inclusive?",
+    "query": "CI_GREEN",
+    "filters": {
+      "subject": "4",
+      "variable": "CI_GREEN mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG4",
+        "rep_var": "1",
+        "rep_pic": "2",
+        "vi": "CI_GREEN"
+      },
+      "observed_after": "2022-05-30T00:00:00Z",
+      "observed_before": "2022-06-02T00:00:00Z",
+      "target_at": "2022-05-31T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:2609": 3,
+      "Winter_wheat_data.csv:line:2917": 2
+    }
+  },
+  {
+    "id": "agi-window-20",
+    "kind": "off_center",
+    "question": "Which AGIcam captures of mean SAVI in winter wheat genotype 2, camera AG9, variety replicate 2, image replicate 3 are closest to 2022-05-17 within 2022-05-14 through 2022-05-18, inclusive?",
+    "query": "SAVI",
+    "filters": {
+      "subject": "2",
+      "variable": "SAVI mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG9",
+        "rep_var": "2",
+        "rep_pic": "3",
+        "vi": "SAVI"
+      },
+      "observed_after": "2022-05-14T00:00:00Z",
+      "observed_before": "2022-05-18T00:00:00Z",
+      "target_at": "2022-05-17T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:7977": 1,
+      "Winter_wheat_data.csv:line:8005": 2,
+      "Winter_wheat_data.csv:line:8033": 3
+    }
+  },
+  {
+    "id": "agi-window-control-01",
+    "kind": "window_gap",
+    "question": "Which AGIcam captures of mean NDVI in spring wheat genotype 9, camera AG13, variety replicate 1, image replicate 4 are closest to 2022-07-30 within 2022-07-30 through 2022-07-31, inclusive?",
+    "query": "NDVI",
+    "filters": {
+      "subject": "9",
+      "variable": "NDVI mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG13",
+        "rep_var": "1",
+        "rep_pic": "4",
+        "vi": "NDVI"
+      },
+      "observed_after": "2022-07-30T00:00:00Z",
+      "observed_before": "2022-07-31T00:00:00Z",
+      "target_at": "2022-07-30T00:00:00Z"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "agi-window-control-02",
+    "kind": "before_observation",
+    "question": "Which AGIcam captures of mean GNDVI in winter wheat genotype 7, camera AG8, variety replicate 2, image replicate 4 are closest to 2022-05-14 within 2022-05-13 through 2022-05-14, inclusive?",
+    "query": "GNDVI",
+    "filters": {
+      "subject": "7",
+      "variable": "GNDVI mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG8",
+        "rep_var": "2",
+        "rep_pic": "4",
+        "vi": "GNDVI"
+      },
+      "observed_after": "2022-05-13T00:00:00Z",
+      "observed_before": "2022-05-14T00:00:00Z",
+      "target_at": "2022-05-14T00:00:00Z"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "agi-window-control-03",
+    "kind": "after_observation",
+    "question": "Which AGIcam captures of mean EVI2 in spring wheat genotype 10, camera AG25, variety replicate 3, image replicate 3 are closest to 2022-07-26 within 2022-07-26 through 2022-07-27, inclusive?",
+    "query": "EVI2",
+    "filters": {
+      "subject": "10",
+      "variable": "EVI2 mean",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG25",
+        "rep_var": "3",
+        "rep_pic": "3",
+        "vi": "EVI2"
+      },
+      "observed_after": "2022-07-26T00:00:00Z",
+      "observed_before": "2022-07-27T00:00:00Z",
+      "target_at": "2022-07-26T00:00:00Z"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "agi-window-control-04",
+    "kind": "before_publication",
+    "question": "At the end of 17 December 2025, which public AGIcam captures of mean CI_GREEN in winter wheat genotype 5, camera AG11, variety replicate 3, image replicate 2 were closest to 2022-05-12 within 2022-05-12 through 2022-05-13, inclusive?",
+    "query": "CI_GREEN",
+    "filters": {
+      "subject": "5",
+      "variable": "CI_GREEN mean",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG11",
+        "rep_var": "3",
+        "rep_pic": "2",
+        "vi": "CI_GREEN"
+      },
+      "observed_after": "2022-05-12T00:00:00Z",
+      "observed_before": "2022-05-13T00:00:00Z",
+      "target_at": "2022-05-12T00:00:00Z",
+      "known_at": "2025-12-17T23:59:59Z"
+    },
+    "relevant": {}
+  }
+]

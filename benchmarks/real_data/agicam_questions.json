@@ -1,0 +1,486 @@
+[
+  {
+    "id": "agi-exact-01",
+    "kind": "exact_source",
+    "question": "Cite the mean SAVI entry taken at acquisition hour 13 by AG13 for spring wheat genotype 9, variety replicate 1 and image replicate 1, on 28 June 2022.",
+    "query": "SAVI",
+    "filters": {
+      "subject": "9",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG13",
+        "rep_var": "1",
+        "rep_pic": "1",
+        "capture_date": "2022-06-28",
+        "capture_hour": "13"
+      },
+      "variable": "SAVI mean"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:49": 3
+    }
+  },
+  {
+    "id": "agi-exact-02",
+    "kind": "exact_source",
+    "question": "Which published row records the green chlorophyll index mean for spring genotype 12 at AG15 on 5 June 2022, variety replicate 1 and image replicate 5?",
+    "query": "CI GREEN",
+    "filters": {
+      "subject": "12",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG15",
+        "rep_var": "1",
+        "rep_pic": "5",
+        "capture_date": "2022-06-05"
+      },
+      "variable": "CI_GREEN mean"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:2655": 3
+    }
+  },
+  {
+    "id": "agi-exact-03",
+    "kind": "exact_source",
+    "question": "Find the source of the mean RDVI measurement on 13 May 2022 for winter genotype 1, AG11, variety replicate 3 and image replicate 5.",
+    "query": "RDVI",
+    "filters": {
+      "subject": "1",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG11",
+        "rep_var": "3",
+        "rep_pic": "5",
+        "capture_date": "2022-05-13"
+      },
+      "variable": "RDVI mean"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:49": 3
+    }
+  },
+  {
+    "id": "agi-exact-04",
+    "kind": "exact_source",
+    "question": "I need the mean NDVI citation for winter wheat variety 6, from AG9 on 7 June 2022, variety replicate 2 and image replicate 2.",
+    "query": "NDVI index",
+    "filters": {
+      "subject": "6",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG9",
+        "rep_var": "2",
+        "rep_pic": "2",
+        "capture_date": "2022-06-07"
+      },
+      "variable": "NDVI mean"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:9170": 3
+    }
+  },
+  {
+    "id": "agi-compare-01",
+    "kind": "same_date_comparison",
+    "question": "Locate all sensors and replicate entries for mean NDVI for spring genotype 10 on 24 July 2022. I want the citations side by side.",
+    "query": "NDVI",
+    "filters": {
+      "subject": "10",
+      "context": {
+        "wheat": "spring",
+        "capture_date": "2022-07-24"
+      },
+      "variable": "NDVI mean"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:11184": 3,
+      "Spring_wheat_data.csv:line:3792": 3,
+      "Spring_wheat_data.csv:line:7740": 3
+    }
+  },
+  {
+    "id": "agi-compare-02",
+    "kind": "same_date_comparison",
+    "question": "To compare winter variety 5 across available cameras on 23 June 2022, find all mean GNDVI rows on that day.",
+    "query": "GNDVI",
+    "filters": {
+      "subject": "5",
+      "context": {
+        "wheat": "winter",
+        "capture_date": "2022-06-23"
+      },
+      "variable": "GNDVI mean"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:4658": 3,
+      "Winter_wheat_data.csv:line:6591": 3,
+      "Winter_wheat_data.csv:line:794": 3
+    }
+  },
+  {
+    "id": "agi-compare-03",
+    "kind": "same_date_comparison",
+    "question": "Find the mean NDVI and mean SAVI rows from the same AG13 image of spring genotype 9 on 28 June 2022, variety replicate 1 and image replicate 1.",
+    "query": "NDVI SAVI",
+    "filters": {
+      "subject": "9",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG13",
+        "rep_var": "1",
+        "rep_pic": "1",
+        "capture_date": "2022-06-28"
+      }
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:47": 3,
+      "Spring_wheat_data.csv:line:49": 3
+    }
+  },
+  {
+    "id": "agi-compare-04",
+    "kind": "same_date_comparison",
+    "question": "Pair the mean RDVI and mean EVI2 from the same AG11 image of winter variety 1 on 13 May 2022, variety replicate 3 and image replicate 5.",
+    "query": "RDVI EVI2",
+    "filters": {
+      "subject": "1",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG11",
+        "rep_var": "3",
+        "rep_pic": "5",
+        "capture_date": "2022-05-13"
+      }
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:37": 3,
+      "Winter_wheat_data.csv:line:49": 3
+    }
+  },
+  {
+    "id": "agi-target-01",
+    "kind": "target_date",
+    "question": "Around 20 June 2022, which mean NDVI captures are available for spring genotype 9 at AG18, variety replicate 2 and image replicate 3? Use a four-day window on either side and prioritize the closest captures.",
+    "query": "NDVI",
+    "filters": {
+      "subject": "9",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG18",
+        "rep_var": "2",
+        "rep_pic": "3"
+      },
+      "variable": "NDVI mean",
+      "target_at": "2022-06-20T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:6305": 1,
+      "Spring_wheat_data.csv:line:6326": 3,
+      "Spring_wheat_data.csv:line:6340": 3,
+      "Spring_wheat_data.csv:line:6347": 2
+    }
+  },
+  {
+    "id": "agi-target-02",
+    "kind": "target_date",
+    "question": "Find mean GNDVI observations closest to 8 July 2022 from AG15 for spring variety 8, variety replicate 1 and image replicate 3. Include captures up to four days away.",
+    "query": "GNDVI",
+    "filters": {
+      "subject": "8",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG15",
+        "rep_var": "1",
+        "rep_pic": "3"
+      },
+      "variable": "GNDVI mean",
+      "target_at": "2022-07-08T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:2384": 2,
+      "Spring_wheat_data.csv:line:2391": 1,
+      "Spring_wheat_data.csv:line:2398": 1,
+      "Spring_wheat_data.csv:line:2503": 1,
+      "Spring_wheat_data.csv:line:2517": 2,
+      "Spring_wheat_data.csv:line:2524": 3,
+      "Spring_wheat_data.csv:line:2531": 2
+    }
+  },
+  {
+    "id": "agi-target-03",
+    "kind": "target_date",
+    "question": "I need citations for simple-ratio means near 25 June 2022 for spring variety 7, AG24, variety replicate 3 and image replicate 4. Look no farther than four days and rank nearest first.",
+    "query": "SR simple ratio",
+    "filters": {
+      "subject": "7",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG24",
+        "rep_var": "3",
+        "rep_pic": "4"
+      },
+      "variable": "SR mean",
+      "target_at": "2022-06-25T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:9178": 1,
+      "Spring_wheat_data.csv:line:9220": 3
+    }
+  },
+  {
+    "id": "agi-target-04",
+    "kind": "target_date",
+    "question": "Retrieve mean RDVI for AG14 spring genotype 6, variety replicate 1 and image replicate 2, nearest 29 June 2022 within four days.",
+    "query": "RDVI mean",
+    "filters": {
+      "subject": "6",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG14",
+        "rep_var": "1",
+        "rep_pic": "2"
+      },
+      "variable": "RDVI mean",
+      "target_at": "2022-06-29T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:1119": 1,
+      "Spring_wheat_data.csv:line:1154": 3
+    }
+  },
+  {
+    "id": "agi-target-05",
+    "kind": "target_date",
+    "question": "Which mean EVI2 entries are closest to 3 July 2022 for winter genotype 7, AG11, variety replicate 3 and image replicate 4? Keep the results within four days.",
+    "query": "EVI2",
+    "filters": {
+      "subject": "7",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG11",
+        "rep_var": "3",
+        "rep_pic": "4"
+      },
+      "variable": "EVI2 mean",
+      "target_at": "2022-07-03T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:1352": 2,
+      "Winter_wheat_data.csv:line:1716": 3,
+      "Winter_wheat_data.csv:line:1744": 2
+    }
+  },
+  {
+    "id": "agi-target-06",
+    "kind": "target_date",
+    "question": "Find mean GNDVI of winter variety 5 from AG7, variety replicate 1 and image replicate 4, as close as possible to 28 June 2022 and within four days.",
+    "query": "GNDVI",
+    "filters": {
+      "subject": "5",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG7",
+        "rep_var": "1",
+        "rep_pic": "4"
+      },
+      "variable": "GNDVI mean",
+      "target_at": "2022-06-28T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:4714": 1,
+      "Winter_wheat_data.csv:line:4885": 3,
+      "Winter_wheat_data.csv:line:5389": 1,
+      "Winter_wheat_data.csv:line:5613": 1
+    }
+  },
+  {
+    "id": "agi-target-07",
+    "kind": "target_date",
+    "question": "Trace the mean RDVI observations within four days of 25 June 2022 for AG8 winter genotype 8, variety replicate 2 and image replicate 3. Favor the nearest day.",
+    "query": "RDVI",
+    "filters": {
+      "subject": "8",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG8",
+        "rep_var": "2",
+        "rep_pic": "3"
+      },
+      "variable": "RDVI mean",
+      "target_at": "2022-06-25T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:6572": 1,
+      "Winter_wheat_data.csv:line:6712": 3
+    }
+  },
+  {
+    "id": "agi-target-08",
+    "kind": "target_date",
+    "question": "Recover the AG9 green chlorophyll index means around 13 June 2022 for winter variety 3, variety replicate 2 and image replicate 3. Include up to four days on each side, closest dates first.",
+    "query": "CI GREEN",
+    "filters": {
+      "subject": "3",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG9",
+        "rep_var": "2",
+        "rep_pic": "3"
+      },
+      "variable": "CI_GREEN mean",
+      "target_at": "2022-06-13T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:8488": 3,
+      "Winter_wheat_data.csv:line:8516": 2,
+      "Winter_wheat_data.csv:line:8544": 2,
+      "Winter_wheat_data.csv:line:9216": 1
+    }
+  },
+  {
+    "id": "agi-cutoff-01",
+    "kind": "observation_cutoff",
+    "question": "What were the two most recent mean EVI2 capture dates through 12 July 2022, inclusive, for spring variety 5 at AG16, variety replicate 1 and image replicate 2?",
+    "query": "EVI2",
+    "filters": {
+      "subject": "5",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG16",
+        "rep_var": "1",
+        "rep_pic": "2"
+      },
+      "variable": "EVI2 mean",
+      "observed_before": "2022-07-12T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:4007": 2,
+      "Spring_wheat_data.csv:line:4252": 3
+    }
+  },
+  {
+    "id": "agi-cutoff-02",
+    "kind": "observation_cutoff",
+    "question": "Find the last two capture dates up to and including 23 July 2022 for the AG21 green chlorophyll index mean, spring variety 10, variety replicate 2 and image replicate 1.",
+    "query": "CI GREEN",
+    "filters": {
+      "subject": "10",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG21",
+        "rep_var": "2",
+        "rep_pic": "1"
+      },
+      "variable": "CI_GREEN mean",
+      "observed_before": "2022-07-23T00:00:00Z"
+    },
+    "relevant": {
+      "Spring_wheat_data.csv:line:7695": 2,
+      "Spring_wheat_data.csv:line:7709": 3
+    }
+  },
+  {
+    "id": "agi-cutoff-03",
+    "kind": "observation_cutoff",
+    "question": "Cite the mean SAVI captures on the two latest dates through 20 June 2022, inclusive, for AG4 winter variety 2, variety replicate 1 and image replicate 3.",
+    "query": "SAVI",
+    "filters": {
+      "subject": "2",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG4",
+        "rep_var": "1",
+        "rep_pic": "3"
+      },
+      "variable": "SAVI mean",
+      "observed_before": "2022-06-20T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:2599": 2,
+      "Winter_wheat_data.csv:line:2655": 3
+    }
+  },
+  {
+    "id": "agi-cutoff-04",
+    "kind": "observation_cutoff",
+    "question": "Which two dates had the most recent mean NDVI entries for winter variety 6 with AG9, variety replicate 2 and image replicate 3, up to and including 24 June 2022?",
+    "query": "NDVI",
+    "filters": {
+      "subject": "6",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG9",
+        "rep_var": "2",
+        "rep_pic": "3"
+      },
+      "variable": "NDVI mean",
+      "observed_before": "2022-06-24T00:00:00Z"
+    },
+    "relevant": {
+      "Winter_wheat_data.csv:line:8806": 2,
+      "Winter_wheat_data.csv:line:8834": 3
+    }
+  },
+  {
+    "id": "agi-missing-camera",
+    "kind": "negative_scope",
+    "question": "Is there any mean NDVI record for winter variety 1 from camera AG13 in the original release?",
+    "query": "NDVI",
+    "filters": {
+      "subject": "1",
+      "context": {
+        "wheat": "winter",
+        "sensor": "AG13"
+      },
+      "variable": "NDVI mean"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "agi-missing-index",
+    "kind": "negative_scope",
+    "question": "Does the source have a mean NIRv record for spring genotype 9 from AG13?",
+    "query": "NIRv",
+    "filters": {
+      "subject": "9",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG13"
+      },
+      "variable": "NIRv mean"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "agi-before-capture",
+    "kind": "before_observation",
+    "question": "Were any mean NDVI observations of winter genotype 1 captured through 11 May 2022, inclusive?",
+    "query": "NDVI",
+    "filters": {
+      "subject": "1",
+      "context": {
+        "wheat": "winter"
+      },
+      "variable": "NDVI mean",
+      "observed_before": "2022-05-11T00:00:00Z"
+    },
+    "relevant": {}
+  },
+  {
+    "id": "agi-before-release",
+    "kind": "before_publication",
+    "question": "Which mean NDVI records for AG18 spring genotype 9 were available in the public AGIcam release by the end of 17 December 2025?",
+    "query": "NDVI",
+    "filters": {
+      "subject": "9",
+      "context": {
+        "wheat": "spring",
+        "sensor": "AG18"
+      },
+      "variable": "NDVI mean",
+      "known_at": "2025-12-17T23:59:59Z"
+    },
+    "relevant": {}
+  }
+]

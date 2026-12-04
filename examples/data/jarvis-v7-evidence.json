@@ -1,0 +1,67 @@
+{
+  "format": "ucde.evidence-packet.v1",
+  "payload": {
+    "request": {
+      "query": "band gap",
+      "known_at": "2021-03-13T19:25:49.000000Z",
+      "observed_after": null,
+      "observed_before": null,
+      "target_at": null,
+      "context": {
+        "jid": "JVASP-6826"
+      },
+      "subject": null,
+      "variable": null,
+      "method": null,
+      "scale": null,
+      "strategy": "adaptive",
+      "limit": 1,
+      "candidate_limit": 200
+    },
+    "result": {
+      "hits": [
+        {
+          "revision": {
+            "evidence": {
+              "id": "JVASP-6826",
+              "text": "JARVIS-DFT 2D Bi2Se2Te (JVASP-6826). Calculated OptB88-vdW band gap 1.167 eV. Trigonal crystal system, space group 164 (P-3m1).",
+              "subject": "Bi2Se2Te",
+              "variable": "band gap",
+              "method": "OptB88-vdW",
+              "scale": "eV",
+              "observed_at": "2021-03-13T00:00:00.000000Z",
+              "source": "https://doi.org/10.6084/m9.figshare.6815705.v7",
+              "locator": "JVASP-6826",
+              "context": {
+                "crystal_system": "trigonal",
+                "jid": "JVASP-6826",
+                "observation_time_encoding": "dataset_release_day",
+                "published_doi": "10.6084/m9.figshare.6815705.v7",
+                "source_collection": "jarvis-dft-2d",
+                "source_release": "figshare-v7",
+                "spacegroup": "164",
+                "spacegroup_symbol": "P-3m1"
+              },
+              "confidence": 0.5,
+              "importance": 0.5,
+              "source_sha256": "991e755ca03d89eb2a4e25dcc40ffd97ea289823cb74dc2de4e52b8cfb839673"
+            },
+            "revision": 1,
+            "recorded_at": "2021-03-13T19:25:49.000000Z",
+            "retracted": false,
+            "restored_from": null
+          },
+          "score": 0.9247695600281274,
+          "lexical_rank": 1,
+          "dense_similarity": null,
+          "temporal": 0.9984637335208503,
+          "quality": 0.5
+        }
+      ],
+      "lexical_candidates": 1,
+      "dense_candidates": 0,
+      "vector_scan_truncated": false
+    }
+  },
+  "sha256": "6c09db639794496391d369ba4cbd87926b1bccfbc6723849da356debf3f53f1e"
+}

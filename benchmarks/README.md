@@ -1,5 +1,7 @@
 # Evidence memory benchmark
 
+The [two-domain public-data pilot](real_data/README.md) measures the same retrieval path on original AGIcam and NIST JARVIS-DFT records.
+
 The offline benchmark runs UCDE's Python search path against two families of generated evidence. Wheat observations vary by method, scale, environment, trial and source collection. Instrument-verification observations use a fictional nonpatient assay. Both include archived and current views of corrected and withdrawn records, along with near-duplicate distractors.
 
 ## Reproduce

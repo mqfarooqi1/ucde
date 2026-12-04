@@ -6,7 +6,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
-from ucde import Evidence, MemoryStore, ValidationError, VerificationReport
+from ucde import Evidence, EvidenceRetraction, EvidenceWrite, MemoryStore, ValidationError, VerificationReport
 
 
 def instant(day: int) -> datetime:
@@ -58,6 +58,29 @@ class IntegrityTests(unittest.TestCase):
         self.store.put(self.record)
         self.tamper("DROP TABLE ledger_state", "PRAGMA user_version = 1")
         self.assertTrue(MemoryStore(self.path, clock=lambda: self.now).verify().ok)
+
+    def test_atomic_corrections_additions_and_retractions_pass_ledger_audit(self) -> None:
+        retired_id = "wheat-02"
+        added_id = "wheat-03"
+        original, retired = self.store.apply_batch([
+            EvidenceWrite(self.record),
+            EvidenceWrite(replace(self.record, id=retired_id)),
+        ])
+        self.now = instant(11)
+        corrected, tombstone, added = self.store.apply_batch([
+            EvidenceWrite(replace(self.record, locator="row:19"), expected_revision=original.revision),
+            EvidenceRetraction(retired_id, retired.revision, "fieldbook-2.csv", "retired:02", "a" * 64),
+            EvidenceWrite(replace(self.record, id=added_id)),
+        ])
+
+        self.assertEqual({row.recorded_at for row in (corrected, tombstone, added)}, {corrected.recorded_at})
+        snapshot = MemoryStore(self.path, read_only=True)
+        self.assertEqual(snapshot.get(self.record.id, known_at=original.recorded_at), original)
+        self.assertIsNone(snapshot.get(retired_id, known_at=corrected.recorded_at))
+        self.assertEqual(snapshot.get(added_id, known_at=corrected.recorded_at), added)
+        before = self.path.read_bytes()
+        self.assertEqual(snapshot.verify(), VerificationReport(True, 3, 5, 0, ()))
+        self.assertEqual(self.path.read_bytes(), before)
 
     def test_a_deleted_revision_is_reported_even_when_sqlite_finds_the_file_sound(self) -> None:
         self.three_revisions()

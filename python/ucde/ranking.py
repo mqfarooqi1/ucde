@@ -1,7 +1,7 @@
 """Deterministic ranking rules with a shared set of candidates."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import fsum, log1p
 import re
 import unicodedata
@@ -9,7 +9,7 @@ import unicodedata
 from .model import Revision, SearchHit
 
 
-STRATEGIES = frozenset({"adaptive", "lexical", "recent", "dense", "rrf", "no-time", "no-quality"})
+STRATEGIES = frozenset({"adaptive", "lexical", "recent", "dense", "rrf", "no-time", "no-quality", "nearest"})
 
 
 @dataclass(slots=True)
@@ -35,6 +35,24 @@ def bm25(counts: dict[str, int], length: int, average: float, documents: int,
     )
 
 
+def date_distance(observed: datetime | str, target: datetime) -> timedelta:
+    moment = datetime.fromisoformat(observed) if isinstance(observed, str) else observed
+    return abs(moment - target)
+
+
+def _nearest(candidates: list[Candidate], target: datetime) -> list[SearchHit]:
+    distances = [(date_distance(item.revision.evidence.observed_at, target), item) for item in candidates]
+    distances.sort(key=lambda entry: (entry[0], entry[1].lexical_rank or float("inf"),
+                                       -(entry[1].dense_similarity or 0.0)))
+    hits = []
+    for distance, item in distances:
+        evidence = item.revision.evidence
+        score = 1 / (1 + distance.total_seconds() / 86400)
+        quality = (evidence.confidence + evidence.importance) / 2
+        hits.append(SearchHit(item.revision, score, item.lexical_rank, item.dense_similarity, score, quality))
+    return hits
+
+
 def rank(candidates: list[Candidate], strategy: str, reference: str, target: str | None) -> list[SearchHit]:
     if strategy == "lexical":
         candidates = [item for item in candidates if item.lexical_rank is not None]
@@ -47,6 +65,8 @@ def rank(candidates: list[Candidate], strategy: str, reference: str, target: str
     recency_order = sorted(candidates, key=lambda item: item.revision.evidence.id)
     # The store normalizes timestamps to UTC text before creating candidates.
     recency_order.sort(key=lambda item: str(item.revision.evidence.observed_at), reverse=True)
+    if strategy == "nearest":
+        return _nearest(recency_order, anchor)
     hits = []
     for recency_rank, item in enumerate(recency_order, 1):
         evidence = item.revision.evidence

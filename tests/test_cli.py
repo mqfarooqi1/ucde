@@ -1,3 +1,5 @@
+from contextlib import contextmanager, redirect_stderr
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -6,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,6 +76,17 @@ class CliTests(unittest.TestCase):
         historical = self.run_json(*query, "--known-at", original["recorded_at"])
         self.assertEqual(historical["hits"][0]["revision"]["evidence"]["locator"], "row 7")
         self.assertEqual([row["revision"] for row in self.run_json("history", "trial-1")], [1, 2])
+
+    def test_nearest_search_respects_inclusive_observation_dates(self):
+        for day in (11, 12, 18, 19):
+            evidence = {**EVIDENCE, "id": f"day-{day}", "observed_at": f"2025-05-{day}T00:00:00Z"}
+            self.run_json("put", "-", stdin=json.dumps(evidence))
+
+        result = self.run_json(
+            "search", "yield", "--strategy", "nearest", "--target-at", "2025-05-12T00:00:00Z",
+            "--observed-after", "2025-05-12T00:00:00Z", "--observed-before", "2025-05-18T00:00:00Z",
+        )
+        self.assertEqual([hit["revision"]["evidence"]["id"] for hit in result["hits"]], ["day-12", "day-18"])
 
     def test_retraction_restoration_and_confirmation(self):
         self.run_json("init")
@@ -156,6 +170,152 @@ class CliTests(unittest.TestCase):
             "--embedding-space", "example:1",
         )
         self.assertEqual(result["hits"][0]["revision"]["evidence"]["id"], "trial-1")
+
+    def test_export_pins_historical_search_and_preserves_citation(self):
+        evidence = {**EVIDENCE, "text": "Field plot Δ yield", "source_sha256": "1" * 64}
+        original = self.run_json("put", "-", stdin=json.dumps(evidence))
+        correction = {**evidence, "locator": "row 7 correction", "context": {"site": "south"}}
+        self.run_json("put", "-", "--expected-revision", "1", stdin=json.dumps(correction))
+        query = (
+            "yield", "--known-at", original["recorded_at"], "--context", "site=north",
+            "--observed-after", "2025-05-12T00:00:00Z", "--observed-before", "2025-05-12T00:00:00Z",
+        )
+
+        packet = self.run_json("export", *query)
+        self.assertEqual(packet["format"], "ucde.evidence-packet.v1")
+        hits = packet["payload"]["result"]["hits"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["revision"]["revision"], 1)
+        record = hits[0]["revision"]["evidence"]
+        self.assertEqual(record["text"], "Field plot Δ yield")
+        self.assertEqual(record["locator"], "row 7")
+        self.assertEqual(record["source_sha256"], "1" * 64)
+        self.assertNotIn("embedding", record)
+
+        path = self.directory / "historical evidence.json"
+        receipt = self.run_json("export", *query, "--output", str(path))
+        self.assertEqual(receipt["sha256"], packet["sha256"])
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), packet)
+
+    def test_verify_packet_checks_exported_and_modified_file_without_database(self):
+        original = self.run_json("put", "-", stdin=json.dumps(EVIDENCE))
+        path = self.directory / "packet.json"
+        receipt = self.run_json("export", "yield", "--known-at", original["recorded_at"], "--output", str(path))
+        verified = self.invoke("verify-packet", str(path), "--expected-sha256", receipt["sha256"], ledger=False)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertEqual(json.loads(verified.stdout)["sha256"], receipt["sha256"])
+        wrong_digest = self.invoke("verify-packet", str(path), "--expected-sha256", "0" * 64, ledger=False)
+        self.assertEqual(wrong_digest.returncode, 1)
+        self.assertEqual(wrong_digest.stdout, "")
+
+        packet = json.loads(path.read_text(encoding="utf-8"))
+        packet["payload"]["result"]["hits"][0]["revision"]["evidence"]["locator"] = "different row"
+        path.write_text(json.dumps(packet), encoding="utf-8")
+        rejected = self.invoke("verify-packet", str(path), ledger=False)
+        self.assertEqual(rejected.returncode, 1)
+        self.assertEqual(rejected.stdout, "")
+
+    def test_verify_keeps_the_legacy_packet_spelling_and_disambiguates_options(self):
+        original = self.run_json("put", "-", stdin=json.dumps(EVIDENCE))
+        path = self.directory / "packet.json"
+        receipt = self.run_json("export", "yield", "--known-at", original["recorded_at"], "--output", str(path))
+        legacy = self.invoke("verify", str(path), "--expected-sha256", receipt["sha256"], ledger=False)
+        self.assertEqual(legacy.returncode, 0, legacy.stderr)
+        self.assertEqual(json.loads(legacy.stdout), {"status": "verified", "sha256": receipt["sha256"]})
+
+        missing_db = self.invoke("verify", ledger=False)
+        self.assertEqual(missing_db.returncode, 2)
+        self.assertIn("--db", missing_db.stderr)
+        audit_limit_on_packet = self.invoke("verify", str(path), "--max-problems", "2", ledger=False)
+        self.assertEqual(audit_limit_on_packet.returncode, 2)
+        self.assertIn("ledger", audit_limit_on_packet.stderr)
+        digest_on_ledger = self.invoke("verify", "--expected-sha256", receipt["sha256"])
+        self.assertEqual(digest_on_ledger.returncode, 2)
+        self.assertIn("packet", digest_on_ledger.stderr)
+
+    def test_compare_reports_a_revision_change_without_database(self):
+        original = self.run_json("put", "-", stdin=json.dumps(EVIDENCE))
+        correction = {**EVIDENCE, "locator": "row 7 correction", "text": "Field plot yield corrected"}
+        updated = self.run_json("put", "-", "--expected-revision", "1", stdin=json.dumps(correction))
+        before = self.directory / "before correction.json"
+        after = self.directory / "after correction.json"
+        first = self.run_json("export", "yield", "--known-at", original["recorded_at"], "--output", str(before))
+        second = self.run_json("export", "yield", "--known-at", updated["recorded_at"], "--output", str(after))
+
+        result = self.invoke(
+            "compare", str(before), str(after), "--before-sha256", first["sha256"],
+            "--after-sha256", second["sha256"], ledger=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        report = json.loads(result.stdout)
+        self.assertEqual(report["counts"], {
+            "before_only": 0, "after_only": 0, "shared": 1, "changed": 1, "unchanged": 0,
+        })
+        change = report["changed"][0]
+        self.assertEqual(change["id"], EVIDENCE["id"])
+        self.assertEqual(change["changes"]["citation"]["locator"], {
+            "before": EVIDENCE["locator"], "after": correction["locator"],
+        })
+
+    def test_compare_rejects_wrong_expected_digests_and_tampered_input(self):
+        original = self.run_json("put", "-", stdin=json.dumps(EVIDENCE))
+        before = self.directory / "before.json"
+        after = self.directory / "after.json"
+        self.run_json("export", "yield", "--known-at", original["recorded_at"], "--output", str(before))
+        after.write_bytes(before.read_bytes())
+
+        for flag in ("--before-sha256", "--after-sha256"):
+            with self.subTest(flag=flag):
+                rejected = self.invoke("compare", str(before), str(after), flag, "0" * 64, ledger=False)
+                self.assertEqual(rejected.returncode, 1)
+                self.assertIn("digest", rejected.stderr)
+                self.assertEqual(rejected.stdout, "")
+
+        packet = json.loads(after.read_text(encoding="utf-8"))
+        packet["payload"]["result"]["hits"][0]["revision"]["evidence"]["locator"] = "different row"
+        after.write_text(json.dumps(packet), encoding="utf-8")
+        rejected = self.invoke("compare", str(before), str(after), ledger=False)
+        self.assertEqual(rejected.returncode, 1)
+        self.assertIn("digest", rejected.stderr)
+        self.assertEqual(rejected.stdout, "")
+
+    def test_export_requires_cutoff_and_leaves_existing_files_intact(self):
+        missing_cutoff = self.invoke("export", "yield")
+        self.assertEqual(missing_cutoff.returncode, 2)
+        self.assertIn("--known-at", missing_cutoff.stderr)
+        self.assertFalse(self.db.exists())
+        missing_database = self.invoke("export", "yield", "--known-at", "2025-05-15T00:00:00Z")
+        self.assertEqual(missing_database.returncode, 1)
+        self.assertFalse(self.db.exists())
+
+        original = self.run_json("put", "-", stdin=json.dumps(EVIDENCE))
+        path = self.directory / "packet.json"
+        path.write_bytes(b"existing content")
+        rejected = self.invoke("export", "yield", "--known-at", original["recorded_at"], "--output", str(path))
+        self.assertEqual(rejected.returncode, 1)
+        self.assertEqual(path.read_bytes(), b"existing content")
+
+    def test_failed_export_flush_removes_its_new_file(self):
+        from ucde.cli import main
+
+        original = self.run_json("put", "-", stdin=json.dumps(EVIDENCE))
+        path = self.directory / "packet.json"
+        real_open = Path.open
+
+        @contextmanager
+        def failing_flush(destination, mode):
+            with real_open(destination, mode) as stream:
+                yield stream
+                raise OSError("simulated flush failure")
+
+        with patch.object(Path, "open", failing_flush), redirect_stderr(StringIO()) as stderr:
+            code = main(["--db", str(self.db), "export", "yield", "--known-at", original["recorded_at"],
+                         "--output", str(path)])
+
+        self.assertEqual(code, 1)
+        self.assertIn("simulated flush failure", stderr.getvalue())
+        self.assertFalse(path.exists())
 
     def test_generation_rejects_remote_and_requires_explicit_prompt(self):
         missing = self.invoke("generate", "--model", "local", ledger=False)

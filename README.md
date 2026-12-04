@@ -38,7 +38,43 @@ for hit in result.hits:
     print(hit.revision.evidence.source, hit.revision.evidence.locator, hit.score)
 ```
 
-The write above expects a new observation ID. Keep the returned revision and pass its `revision` to `store.put(corrected, expected_revision=...)` when correcting the observation. To reproduce an earlier search, pass `known_at` to bound when a revision was recorded and `observed_before` to independently bound when the measurement happened. Use `target_at` to favor proximity to a date while keeping the cutoff fixed. Source locators and optional checksums are provided by the caller. The engine does not resolve source content. See `ucde --help` and `ucde search --help` for the CLI.
+The write above expects a new observation ID. Keep the returned revision and pass its `revision` to `store.put(corrected, expected_revision=...)` when correcting the observation. Use `known_at` to reconstruct which revision was available at a cutoff, and `observed_after` and `observed_before` to constrain when the measurement happened. Both observation endpoints are inclusive. `target_at` adds a soft date preference under adaptive ranking. Use `strategy="nearest"` with `target_at` when closeness in observation time should take priority over lexical relevance. See `ucde search --help` for the corresponding CLI options.
+
+```python
+store.search(
+    "plant height", subject="W-017", method="ruler-v1", scale="cm",
+    observed_after="2025-09-01T00:00:00Z", observed_before="2025-09-08T00:00:00Z",
+    target_at="2025-09-05T00:00:00Z", strategy="nearest",
+)
+```
+
+Source locators and optional checksums are provided by the caller. The engine does not resolve source content.
+
+## Load and replay dataset releases
+
+Use `store.apply_batch(...)` to commit a complete set of changes as one event. Pass `EvidenceWrite` for new or corrected records and `EvidenceRetraction` for records that should cease to be active. Each change carries the current expected revision, with `0` for a new identifier. All revisions in a batch share one `recorded_at`. `store.get(id, known_at=cutoff)` returns the active revision by ID using the recording cutoff alone. Earlier revisions remain available through `store.history(id)`.
+
+The [JARVIS release replay](benchmarks/real_data/README.md#replay-two-published-jarvis-releases) applies these operations to two checksummed public archives. Its recording clock uses each publisher release instant to reconstruct historical availability.
+
+## Export a historical evidence packet
+
+Use `ucde export` to save a scoped text search, its recording cutoff, and the exact results with citations and revision numbers. A collaborator can read the JSON and verify the packet offline.
+
+```powershell
+$cutoff = (Get-Date).ToUniversalTime().ToString("o")
+ucde --db breeding-evidence.db export "plant height" --subject W-017 --known-at $cutoff --output height-packet.json
+ucde verify-packet height-packet.json
+```
+
+The export prints a SHA-256 receipt. To compare a copy against a digest received separately, pass that digest to `ucde verify-packet` with `--expected-sha256`. The Python SDK also provides `export_packet` and `verify_packet`. [Public examples and attribution](examples/README.md#portable-packets-from-published-datasets).
+
+### Compare two packets
+
+```powershell
+ucde compare earlier-packet.json later-packet.json
+```
+
+The report matches records by evidence ID and shows changes to the evidence, citation, revision, and ranking. It also shows differences in search settings and the effective observation cutoff for each packet. A record present in just one result can reflect the query, the result limit, or the ledger state. Supply `--before-sha256` and `--after-sha256` to check the files against digests received separately. The SDK equivalent is `compare_packets`.
 
 ## Check a ledger
 

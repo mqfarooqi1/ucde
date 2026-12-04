@@ -97,13 +97,16 @@ def _serve(store: MemoryStore) -> None:
         scale: ScopedText | None = Field(None, description="Only evidence on exactly this scale or unit.")
         known_at: DateText | None = Field(
             None, description=f"Answer from the ledger as it stood at this time, ignoring later changes: {timestamp}.")
+        observed_after: DateText | None = Field(
+            None, description=f"Only evidence observed at or after this time: {timestamp}.")
         observed_before: DateText | None = Field(
             None, description=f"Only evidence observed at or before this time: {timestamp}.")
         target_at: DateText | None = Field(
             None, description=f"Favour evidence observed close to this time: {timestamp}.")
-        strategy: Literal["adaptive", "lexical", "recent"] = Field(
+        strategy: Literal["adaptive", "lexical", "recent", "nearest"] = Field(
             "adaptive", description="adaptive weighs text relevance by age and quality; lexical keeps only text "
-                                    "matches; recent orders by observation time, newest first.")
+                                    "matches; recent orders by observation time, newest first. nearest requires "
+                                    "target_at and orders by observation-time distance.")
         limit: int = Field(10, ge=1, le=50, description="Maximum number of hits.")
 
     class HistoryArgs(BaseModel):

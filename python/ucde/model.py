@@ -35,6 +35,25 @@ class Evidence:
 
 
 @dataclass(frozen=True, slots=True)
+class EvidenceWrite:
+    """Add or replace one evidence record using its expected revision."""
+
+    evidence: Evidence
+    expected_revision: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceRetraction:
+    """Remove one active record from subsequent snapshots with provenance."""
+
+    id: str
+    expected_revision: int
+    source: str
+    locator: str
+    source_sha256: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Revision:
     evidence: Evidence
     revision: int
