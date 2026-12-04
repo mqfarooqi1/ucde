@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
+from . import __version__
 from .model import ConflictError, Evidence, ValidationError, bounded_integer, validated_evidence
 from .ollama import DEFAULT_TIMEOUT, DEFAULT_URL, OllamaClient, OllamaError
 from .ranking import STRATEGIES
@@ -18,9 +19,12 @@ MAX_INPUT_BYTES = 1024 * 1024
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ucde", description="Local experimental evidence memory", allow_abbrev=False)
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--db", type=Path, help="evidence database for ledger commands")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="initialize an evidence database")
+    verify = commands.add_parser("verify", help="audit the file and ledger invariants; exit 1 on any problem")
+    verify.add_argument("--max-problems", type=int, default=100, metavar="N")
 
     put = commands.add_parser("put", help="write evidence or append a correction")
     put.add_argument("file", help="UTF-8 evidence JSON file, or - for standard input")
@@ -131,10 +135,12 @@ def _ledger(args: argparse.Namespace) -> dict | list:
     elif args.command in {"retract", "restore", "purge"} and not args.db.is_file():
         raise FileNotFoundError("evidence store does not exist")
 
-    store = MemoryStore(args.db, read_only=args.command in {"search", "history"})
+    store = MemoryStore(args.db, read_only=args.command in {"search", "history", "verify"})
     match args.command:
         case "init":
             return {"database": str(store.path)}
+        case "verify":
+            return asdict(store.verify(max_problems=args.max_problems))
         case "put":
             return asdict(store.put(evidence, expected_revision=args.expected_revision))
         case "search":
@@ -172,6 +178,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             payload = _ledger(args)
         print(json.dumps(payload, allow_nan=False))
+        if args.command == "verify" and isinstance(payload, dict) and not payload["ok"]:
+            return 1
     except ConflictError as error:
         print(f"ucde: revision conflict: {error}", file=sys.stderr)
         return 1

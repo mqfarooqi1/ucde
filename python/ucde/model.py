@@ -61,6 +61,15 @@ class SearchResult:
     vector_scan_truncated: bool
 
 
+@dataclass(frozen=True, slots=True)
+class VerificationReport:
+    ok: bool
+    observations: int
+    revisions: int
+    problem_count: int
+    problems: tuple[str, ...]
+
+
 def timestamp(value: datetime | str, name: str) -> str:
     try:
         moment = datetime.fromisoformat(value) if isinstance(value, str) else value

@@ -9,11 +9,13 @@ from heapq import nsmallest
 import json
 from math import fsum
 from pathlib import Path
+import re
 import sqlite3
+import sys
 
 from .model import (
-    ConflictError, Evidence, Revision, SearchResult, ValidationError, bounded_integer, checked_context,
-    checked_text, checked_vector, timestamp, unit_vector, validated_evidence,
+    ConflictError, Evidence, Revision, SearchResult, ValidationError, VerificationReport, bounded_integer,
+    checked_context, checked_text, checked_vector, timestamp, unit_vector, validated_evidence,
 )
 from .ranking import Candidate, STRATEGIES, bm25, rank, tokens
 
@@ -48,6 +50,12 @@ SCHEMA = (
     "INSERT INTO ledger_state VALUES (1, '', '', '1')",
     "CREATE VIRTUAL TABLE evidence_fts USING fts5(body, tokenize='ascii')",
 )
+FTS_DEFINITION = re.compile(r'CREATE\s+VIRTUAL\s+TABLE\s+"?evidence_fts"?\s+USING\s+fts5\s*\(', re.IGNORECASE)
+# Tables are not STRICT, so a modified file can hold any storage class in any column.
+WELL_TYPED = """typeof(id) = 'text' AND typeof(revision) = 'integer' AND typeof(recorded_at) = 'text'
+    AND typeof(observed_at) = 'text' AND typeof(retracted) = 'integer' AND retracted IN (0, 1)
+    AND typeof(restored_from) IN ('integer', 'null') AND typeof(payload) = 'text'
+    AND typeof(token_count) = 'integer' AND typeof(embedding_space) IN ('text', 'null')"""
 
 SNAPSHOT = """
     WITH latest AS (
@@ -69,6 +77,108 @@ def _decode(row: sqlite3.Row) -> Revision:
                     row["restored_from"])
 
 
+def _harden(connection: sqlite3.Connection) -> None:
+    # SQL stored in the file is input: it may not call functions or virtual tables
+    # that SQLite has not marked as safe for schema use.
+    connection.execute("PRAGMA trusted_schema = OFF")
+    # The ledger never attaches another database, so no statement can either.
+    connection.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
+    if sys.version_info >= (3, 12):
+        # Refuse schema edits and direct writes to FTS5 shadow tables.
+        connection.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)
+
+
+def _verify_schema(connection: sqlite3.Connection, version: int) -> None:
+    """Refuse a file whose schema could change ledger behavior, whatever its header says."""
+    objects = {name: (kind, sql or "") for kind, name, sql in
+               connection.execute("SELECT type, name, sql FROM sqlite_schema")}
+    if any(kind in ("trigger", "view") for kind, _ in objects.values()):
+        raise ValidationError("evidence store defines a trigger or view, which UCDE never creates")
+    tables = ["evidence_revision", "embedding_dimension"] + (["ledger_state"] if version >= 2 else [])
+    for name in tables:
+        kind, sql = objects.get(name, ("", ""))
+        if kind != "table" or not sql.upper().startswith("CREATE TABLE"):
+            raise ValidationError(f"evidence store table {name} does not match the UCDE schema")
+    if not FTS_DEFINITION.match(objects.get("evidence_fts", ("", ""))[1]):
+        raise ValidationError("evidence store search index does not match the UCDE schema")
+
+
+def _audit_ledger(connection: sqlite3.Connection, report: Callable[[str], None]) -> None:
+    """Check every revision against the invariants the write path maintains."""
+    state = connection.execute(
+        "SELECT last_clock, last_recorded, revision_floor FROM ledger_state WHERE singleton = 1"
+    ).fetchone()
+    last_recorded = None
+    if state is None or not all(isinstance(value, str) for value in state):
+        report("the ledger state row is missing or malformed")
+    else:
+        last_clock, last_recorded, floor = state
+        if last_clock > last_recorded:
+            report("the ledger clock watermark precedes the last wall-clock reading")
+        # A purge of revision MAX_REVISION legitimately leaves the floor one past it.
+        if not re.fullmatch(r"[1-9][0-9]{0,18}", floor) or int(floor) > MAX_REVISION + 1:
+            report("the revision floor is not a valid revision number")
+    malformed = connection.execute(f"SELECT count(*) FROM evidence_revision WHERE NOT ({WELL_TYPED})").fetchone()[0]
+    if malformed:
+        report(f"revisions with a value of the wrong type (not audited further): {malformed}")
+    dimensions = dict(connection.execute("SELECT space, dimension FROM embedding_dimension").fetchall())
+    used_spaces = set()
+    previous: sqlite3.Row | None = None
+    active: dict[int, bool] = {}
+    rows = connection.execute(f"""
+        SELECT r.*, f.body AS indexed_body
+        FROM evidence_revision AS r LEFT JOIN evidence_fts AS f ON f.rowid = r.row_id
+        WHERE {WELL_TYPED} ORDER BY r.id, r.revision
+    """)
+    for row in rows:
+        label = f"{row['id']!r} revision {row['revision']}"
+        if previous is None or previous["id"] != row["id"]:
+            active = {}
+            if row["retracted"]:
+                report(f"{label} retracts an observation that has no earlier active revision")
+        else:
+            if row["revision"] != previous["revision"] + 1:
+                report(f"{label} does not directly follow revision {previous['revision']}")
+            if row["recorded_at"] < previous["recorded_at"]:
+                report(f"{label} was recorded before revision {previous['revision']}")
+            if row["retracted"] and previous["retracted"]:
+                report(f"{label} retracts an observation that is already retracted")
+        previous = row
+        if last_recorded is not None and row["recorded_at"] > last_recorded:
+            report(f"{label} was recorded after the ledger clock watermark")
+        if row["restored_from"] is not None and active.get(row["restored_from"]) is not True:
+            report(f"{label} restores revision {row['restored_from']}, which is not an earlier active revision")
+        active[row["revision"]] = not row["retracted"]
+        try:
+            evidence = _decode(row).evidence
+            canonical = validated_evidence(evidence) == evidence
+        except (KeyError, TypeError, ValueError, RecursionError):
+            report(f"{label} payload is not valid evidence")
+            continue
+        if not canonical:
+            report(f"{label} payload is not in validated form")
+        if (evidence.id, evidence.observed_at, evidence.embedding_space) != (
+                row["id"], row["observed_at"], row["embedding_space"]):
+            report(f"{label} index columns disagree with its payload")
+        words = [] if row["retracted"] else tokens(" ".join((evidence.text, evidence.subject, evidence.variable)))
+        if row["token_count"] != len(words):
+            report(f"{label} token count disagrees with its payload")
+        if row["indexed_body"] != (None if row["retracted"] else " ".join(words)):
+            report(f"{label} search index entry disagrees with its payload")
+        if evidence.embedding is not None:
+            used_spaces.add(evidence.embedding_space)
+            if dimensions.get(evidence.embedding_space) != len(evidence.embedding):
+                report(f"{label} embedding length disagrees with its space")
+    orphaned = connection.execute(
+        "SELECT count(*) FROM evidence_fts WHERE rowid NOT IN "
+        "(SELECT row_id FROM evidence_revision WHERE retracted = 0)"
+    ).fetchone()[0]
+    if orphaned:
+        report(f"search index entries without an active revision: {orphaned}")
+    for space in sorted(set(dimensions) - used_spaces, key=repr):
+        report(f"embedding space {space!r} is registered but has no stored vectors")
+
+
 class MemoryStore:
     """A SQLite evidence file with optimistic, append-only revision updates."""
 
@@ -84,6 +194,11 @@ class MemoryStore:
     def _connect(self) -> sqlite3.Connection:
         path = self.path.as_uri() + ("?mode=ro" if self._read_only else "?mode=rwc")
         connection = sqlite3.connect(path, uri=True, isolation_level=None, timeout=5.0)
+        try:
+            _harden(connection)
+        except BaseException:
+            connection.close()
+            raise
         connection.row_factory = sqlite3.Row
         return connection
 
@@ -108,10 +223,12 @@ class MemoryStore:
             app_id = connection.execute("PRAGMA application_id").fetchone()[0]
             schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
             if app_id == APPLICATION_ID and schema_version == SCHEMA_VERSION:
+                _verify_schema(connection, SCHEMA_VERSION)
                 return
             if app_id == APPLICATION_ID and schema_version == 1:
                 if self._read_only:
                     raise ValidationError("open the evidence store for writing once to upgrade its schema")
+                _verify_schema(connection, 1)
                 self._upgrade_v1(connection)
                 return
             if (self._read_only or app_id != 0 or schema_version != 0 or
@@ -249,6 +366,33 @@ class MemoryStore:
             connection.execute("UPDATE ledger_state SET revision_floor = ? WHERE singleton = 1",
                                (str(max(floor, previous.revision + 1)),))
             return True
+
+    def verify(self, *, max_problems: int = 100) -> VerificationReport:
+        """Audit the file and the ledger's invariants in one read transaction, without changing them."""
+        bounded_integer(max_problems, "max_problems", 1, 10000)
+        problems: list[str] = []
+        found = 0
+
+        def report(message: str) -> None:
+            nonlocal found
+            found += 1
+            if len(problems) < max_problems:
+                problems.append(message)
+
+        revisions = observations = 0
+        with self._transaction() as connection:
+            # Since SQLite 3.44 this also checks each FTS5 index against its stored content.
+            for (message,) in connection.execute(f"PRAGMA integrity_check({max_problems})"):
+                if message != "ok":
+                    report(f"SQLite integrity check: {message}")
+            try:
+                revisions, observations = connection.execute(
+                    "SELECT count(*), count(DISTINCT id) FROM evidence_revision"
+                ).fetchone()
+                _audit_ledger(connection, report)
+            except sqlite3.DatabaseError as error:
+                report(f"the ledger could not be read: {error}")
+        return VerificationReport(found == 0, observations, revisions, found, tuple(problems))
 
     @staticmethod
     def _lexical(connection: sqlite3.Connection, snapshot: str, params: list[str], terms: list[str],

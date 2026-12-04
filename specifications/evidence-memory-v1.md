@@ -10,6 +10,10 @@ Revisions are immutable. Each carries a UTC recording time (`recorded_at`), an i
 
 To reconstruct a snapshot for cutoff `K`, choose the highest revision with `recorded_at ≤ K` for each observation. Exclude retracted revisions. Apply observation cutoff `O` and the exact selectors after selecting the snapshot. A corrected observation must not cause an earlier revision to reappear merely because the newer revision fails a context constraint. Recording times increase strictly across new commits to one ledger. If the wall-clock reading ties, the ledger advances the prior logical time by one microsecond. A backwards wall clock causes a write conflict. An omitted `known_at` uses the later of the current clock and last recorded time. Independent observations keep distinct IDs even when they disagree. Restoration appends a revision from historical content with new restoration provenance. Purge removes all revisions and local index entries. Replay depends on the records the ledger still holds.
 
+## Ledger invariants
+
+After its first token, each later revision of an observation takes the next consecutive token, and recording times never decrease within an observation. A retraction follows an active revision. A restoration names an earlier active revision of the same observation. Each stored payload is in validated form, and its indexed columns, token count and search entry are derived from it. No recording time exceeds the ledger's clock watermark. `verify` checks these invariants and SQLite's own integrity check in one read transaction, without writing. A violation means the file was damaged or changed outside the ledger API.
+
 ## Candidate selection
 
 1. Build the eligible snapshot and apply hard scope and context constraints.

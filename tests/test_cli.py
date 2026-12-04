@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -166,6 +167,40 @@ class CliTests(unittest.TestCase):
         self.assertEqual(rejected.returncode, 1)
         self.assertIn("loopback", rejected.stderr)
         self.assertFalse(self.db.exists())
+
+    def test_version_and_verify_report_through_exit_codes(self):
+        version = self.invoke("--version", ledger=False)
+        self.assertEqual(version.returncode, 0)
+        self.assertRegex(version.stdout, r"^ucde \d+\.\d+\.\d+")
+        self.run_json("init")
+        self.run_json("put", "-", stdin=json.dumps(EVIDENCE))
+        clean = {"ok": True, "observations": 1, "revisions": 1, "problem_count": 0, "problems": []}
+        self.assertEqual(self.run_json("verify"), clean)
+
+        connection = sqlite3.connect(self.db)
+        try:
+            connection.execute("DELETE FROM evidence_fts")
+            connection.commit()
+        finally:
+            connection.close()
+        damaged = self.invoke("verify")
+        self.assertEqual(damaged.returncode, 1)
+        self.assertEqual(json.loads(damaged.stdout)["problems"],
+                         ["'trial-1' revision 1 search index entry disagrees with its payload"])
+        unbounded = self.invoke("verify", "--max-problems", "0")
+        self.assertEqual(unbounded.returncode, 1)
+        self.assertIn("max_problems", unbounded.stderr)
+
+        connection = sqlite3.connect(self.db)
+        try:
+            connection.execute("CREATE TRIGGER copy AFTER INSERT ON evidence_revision BEGIN SELECT 1; END")
+            connection.commit()
+        finally:
+            connection.close()
+        refused = self.invoke("verify")
+        self.assertEqual((refused.returncode, refused.stdout), (1, ""))
+        self.assertEqual(refused.stderr.strip(),
+                         "ucde: evidence store defines a trigger or view, which UCDE never creates")
 
 
 if __name__ == "__main__":
