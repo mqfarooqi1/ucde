@@ -29,7 +29,7 @@ Repository = "https://github.com/mqfarooqi1/ucde"
 Changelog = "https://github.com/mqfarooqi1/ucde/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-mcp = ["mcp==1.27.2"]
+mcp = ["mcp==2.3.0"]
 
 [project.scripts]
 ucde = "ucde.cli:main"

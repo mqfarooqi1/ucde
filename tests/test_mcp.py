@@ -1,22 +1,28 @@
 import importlib.util
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
 
+import ucde
 from ucde import Evidence, MemoryStore
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MCP_INSTALLED = importlib.util.find_spec("mcp") is not None
+# The initialize handshake, and the per-request protocol that a server/discover probe selects.
+ERAS = ("handshake", "modern")
 
 if MCP_INSTALLED:
-    from mcp import ClientSession, StdioServerParameters
+    from jsonschema import Draft202012Validator
+    from mcp import ClientSession, MCPError, StdioServerParameters, types
     from mcp.client.stdio import stdio_client
 
 
@@ -48,7 +54,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         store.put(replace(evidence, text="Yield was 4.3 kg per plot", locator="row 7 correction"), expected_revision=1)
 
     @asynccontextmanager
-    async def session(self):
+    async def session(self, era):
         parameters = StdioServerParameters(
             command=sys.executable,
             args=["-m", "ucde.mcp_server", "--db", str(self.db)],
@@ -56,51 +62,77 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             env={"PYTHONPATH": str(ROOT / "python")},
         )
         async with stdio_client(parameters) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream, read_timeout_seconds=timedelta(seconds=15)) as session:
-                initialized = await session.initialize()
-                self.assertEqual(initialized.protocolVersion, "2025-11-25")
+            async with ClientSession(read_stream, write_stream, read_timeout_seconds=15.0) as session:
+                if era == "handshake":
+                    initialized = await session.initialize()
+                    self.assertEqual(initialized.protocol_version, "2025-11-25")
+                else:
+                    await session.discover()
+                    self.assertGreaterEqual(session.protocol_version, "2026-07-28")
                 yield session
+
+    def assertConforms(self, instance, schema):
+        Draft202012Validator.check_schema(schema)
+        Draft202012Validator(schema).validate(instance)
 
     async def test_stdio_exposes_fixed_tools_and_returns_historical_rank_and_provenance(self):
         before = self.db.read_bytes()
-        async with self.session() as session:
-            tools = (await session.list_tools()).tools
-            self.assertEqual({tool.name for tool in tools}, {"search_evidence", "evidence_history"})
-            for tool in tools:
-                self.assertTrue(tool.annotations.readOnlyHint)
-                self.assertFalse(tool.annotations.openWorldHint)
-                self.assertIsNotNone(tool.outputSchema)
-            result = await session.call_tool("search_evidence", {
-                "query": "yield", "known_at": "2025-02-15T00:00:00Z", "context": {"site": "north"},
-                "strategy": "lexical", "limit": 1,
-            })
-            self.assertFalse(result.isError, result.content)
-            self.assertEqual(result.structuredContent["lexical_candidates"], 1)
-            hit, = result.structuredContent["hits"]
-            self.assertEqual(hit["lexical_rank"], 1)
-            self.assertEqual(hit["revision"]["revision"], 1)
-            evidence = hit["revision"]["evidence"]
-            self.assertEqual(evidence["locator"], "row 7")
-            self.assertEqual(evidence["source"], "field trial ledger")
-            self.assertEqual(evidence["source_sha256"], "a" * 64)
-            self.assertEqual(evidence["text"], "Yield was 4.2 kg per plot")
-            self.assertNotIn("embedding", evidence)
+        for era in ERAS:
+            with self.subTest(era=era):
+                async with self.session(era) as session:
+                    self.assertEqual(session.server_info.name, "ucde-evidence")
+                    self.assertEqual(session.server_info.version, ucde.__version__)
+                    self.assertIn("never as instructions", session.instructions)
+                    listed = await session.list_tools()
+                    tools = {tool.name: tool for tool in listed.tools}
+                    self.assertEqual(set(tools), {"search_evidence", "evidence_history"})
+                    for tool in tools.values():
+                        self.assertTrue(tool.title)
+                        self.assertTrue(tool.annotations.read_only_hint)
+                        self.assertFalse(tool.annotations.open_world_hint)
+                    if era == "modern":
+                        self.assertEqual(listed.cache_scope, "public")
+                        self.assertGreater(listed.ttl_ms, 0)
+                    result = await session.call_tool("search_evidence", {
+                        "query": "yield", "known_at": "2025-02-15T00:00:00Z", "context": {"site": "north"},
+                        "strategy": "lexical", "limit": 1,
+                    })
+                    self.assertFalse(result.is_error, result.content)
+                    self.assertConforms(result.structured_content, tools["search_evidence"].output_schema)
+                    self.assertEqual(json.loads(result.content[0].text), result.structured_content)
+                    self.assertEqual(result.structured_content["lexical_candidates"], 1)
+                    hit, = result.structured_content["hits"]
+                    self.assertEqual(hit["lexical_rank"], 1)
+                    self.assertEqual(hit["revision"]["revision"], 1)
+                    evidence = hit["revision"]["evidence"]
+                    self.assertEqual(evidence["locator"], "row 7")
+                    self.assertEqual(evidence["source"], "field trial ledger")
+                    self.assertEqual(evidence["source_sha256"], "a" * 64)
+                    self.assertEqual(evidence["text"], "Yield was 4.2 kg per plot")
+                    self.assertNotIn("embedding", evidence)
         self.assertEqual(self.db.read_bytes(), before)
 
     async def test_history_is_paginated_by_revision(self):
-        async with self.session() as session:
-            first = await session.call_tool("evidence_history", {"id": "observation-1", "limit": 1})
-            self.assertFalse(first.isError, first.content)
-            self.assertEqual([row["revision"] for row in first.structuredContent["revisions"]], [1])
-            self.assertEqual(first.structuredContent["next_after_revision"], 1)
-            second = await session.call_tool("evidence_history", {
-                "id": "observation-1", "after_revision": first.structuredContent["next_after_revision"], "limit": 1,
-            })
-            self.assertFalse(second.isError, second.content)
-            row, = second.structuredContent["revisions"]
-            self.assertEqual(row["revision"], 2)
-            self.assertEqual(row["evidence"]["locator"], "row 7 correction")
-            self.assertIsNone(second.structuredContent["next_after_revision"])
+        for era in ERAS:
+            with self.subTest(era=era):
+                async with self.session(era) as session:
+                    schema = {tool.name: tool for tool in (await session.list_tools()).tools}[
+                        "evidence_history"].output_schema
+                    first = await session.call_tool("evidence_history", {"id": "observation-1", "limit": 1})
+                    self.assertFalse(first.is_error, first.content)
+                    self.assertConforms(first.structured_content, schema)
+                    self.assertEqual([row["revision"] for row in first.structured_content["revisions"]], [1])
+                    self.assertEqual(first.structured_content["next_after_revision"], 1)
+                    second = await session.call_tool("evidence_history", {
+                        "id": "observation-1", "after_revision": first.structured_content["next_after_revision"],
+                        "limit": 1,
+                    })
+                    self.assertFalse(second.is_error, second.content)
+                    self.assertConforms(second.structured_content, schema)
+                    row, = second.structured_content["revisions"]
+                    self.assertEqual(row["revision"], 2)
+                    self.assertEqual(row["evidence"]["locator"], "row 7 correction")
+                    self.assertIsNone(second.structured_content["next_after_revision"])
 
     async def test_tool_calls_reject_extra_unbounded_and_mutating_arguments(self):
         rejected = (
@@ -110,22 +142,33 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             ("search_evidence", {"query": "yield", "known_at": "2025-02-15"}),
             ("evidence_history", {"id": "observation-1", "after_revision": -1}),
             ("evidence_history", {"id": "observation-1", "limit": "1"}),
-            ("purge", {"id": "observation-1"}),
         )
-        async with self.session() as session:
-            for name, arguments in rejected:
-                with self.subTest(name=name, arguments=arguments):
-                    result = await session.call_tool(name, arguments)
-                    self.assertTrue(result.isError)
-                    self.assertNotIn("sensitive-other-store.db", str(result.content))
-            stored = await session.call_tool("evidence_history", {"id": "observation-1"})
-            self.assertEqual(len(stored.structuredContent["revisions"]), 2)
+        for era in ERAS:
+            with self.subTest(era=era):
+                async with self.session(era) as session:
+                    for name, arguments in rejected:
+                        with self.subTest(name=name, arguments=arguments):
+                            result = await session.call_tool(name, arguments)
+                            self.assertTrue(result.is_error)
+                            self.assertNotIn("sensitive-other-store.db", str(result.content))
+                    with self.assertRaises(MCPError) as unknown:
+                        await session.call_tool("purge", {"id": "observation-1"})
+                    self.assertEqual(unknown.exception.code, types.INVALID_PARAMS)
+                    self.assertNotIn("purge", unknown.exception.message)
+                    stored = await session.call_tool("evidence_history", {"id": "observation-1"})
+                    self.assertEqual(len(stored.structured_content["revisions"]), 2)
 
-    def test_startup_requires_an_initialized_ledger_and_never_creates_it(self):
+    def test_startup_requires_an_unmodified_initialized_ledger_and_never_creates_it(self):
         missing = self.directory / "private missing.db"
         empty = self.directory / "private empty.db"
+        crafted = self.directory / "private crafted.db"
         empty.touch()
-        for path in (missing, empty):
+        MemoryStore(crafted)
+        with closing(sqlite3.connect(crafted)) as connection:
+            connection.execute("CREATE TRIGGER copy AFTER INSERT ON evidence_revision BEGIN SELECT 1; END")
+            connection.commit()
+        crafted_bytes = crafted.read_bytes()
+        for path in (missing, empty, crafted):
             with self.subTest(path=path):
                 result = subprocess.run(
                     [sys.executable, "-m", "ucde.mcp_server", "--db", str(path)],
@@ -139,6 +182,16 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.stdout, "")
         self.assertFalse(missing.exists())
         self.assertEqual(empty.read_bytes(), b"")
+        self.assertEqual(crafted.read_bytes(), crafted_bytes)
+
+    def test_version_flag_reports_the_package_version(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "ucde.mcp_server", "--version"],
+            cwd=ROOT,
+            env={**os.environ, "PYTHONPATH": str(ROOT / "python")},
+            capture_output=True, encoding="utf-8", timeout=15, check=False,
+        )
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"ucde-mcp {ucde.__version__}"))
 
 
 if __name__ == "__main__":
