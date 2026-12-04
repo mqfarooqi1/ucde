@@ -20,9 +20,9 @@ flowchart LR
 | Inference | Optional loopback discovery, explicit generation and embedding | Real model runs before routing or scheduling |
 | Retrieval | FTS5 candidates, eligible-corpus BM25, optional cosine, deterministic temporal re-ranking | Real retrieval labels, scale profiling and model-version resolution |
 | Recovery | SQLite commits and optimistic revision checks | Durable workflow state and external idempotency boundaries |
-| Verification and Provenance | Source, locator, optional checksum, clock times and retained revisions | Evidence relations, contradiction adjudication and independently verified provenance |
-| Security | Local file and OS access boundaries, fixed read-only tools, no implicit egress | Authentication, delegated policy, signed audit and key management |
-| Interoperability | Python SDK, CLI, MCP stdio | Stable import/export formats and a profiled reason for REST, Rust or gRPC |
+| Verification and Provenance | Source, locator, optional checksum, clock times, retained revisions and a read-only integrity audit | Evidence relations, contradiction adjudication, independently verified provenance and a hash-chained history |
+| Security | Local file and OS access boundaries, defensive SQLite connections, fixed read-only tools, no implicit egress | Authentication, delegated policy, signed audit and key management |
+| Interoperability | Python SDK, CLI, MCP stdio for both the handshake and per-request protocols | Stable import/export formats and a profiled reason for REST, Rust or gRPC |
 
 ## Decisions
 
@@ -30,5 +30,6 @@ flowchart LR
 - **002. Separate recording time from observation time.** Apply context filters after selecting the latest revision known at the cutoff. This prevents a superseded revision from resurfacing under its former context. Use filtered snapshot statistics for lexical ranking so future evidence cannot reorder historical results. Persist a transactional clock watermark and a post-purge revision floor. Physical deletion changes available history. A writable open upgrades the earlier pre-release schema. Historical timestamps already recorded by that schema are preserved.
 - **003. Treat provenance as data.** Return stable source references without dereferencing them. Append independent observations under independent IDs. Retraction and restoration record their own source and link restoration to the restored revision. Systematically verifying claims and merging identifiers require later protocols.
 - **004. Use narrow entrypoints.** MCP opens the specified database in read-only mode. CLI and SDK use local filesystem permissions. Inference cannot open the evidence store through its API. Each broader deployment needs its own identity, policy and resource controls.
+- **005. Treat the database file as input.** A file can come from a backup, a colleague or an attacker, and its schema is SQL that SQLite runs. Every connection sets `trusted_schema=OFF`, allows no attached databases and, on Python 3.12+, enables SQLite's defensive mode. Opening refuses triggers, views and core tables that are not ordinary tables. `verify` re-derives the ledger invariants from stored payloads without writing. It detects edits that break an invariant. A local writer who rewrites history consistently remains undetectable until revisions are hash-chained, which changes the persistent format (see the [roadmap](ROADMAP.md)).
 
 See the [formal retrieval specification](specifications/evidence-memory-v1.md), [benchmark methodology](benchmarks/README.md), and [security threat model](security/THREAT_MODEL.md).

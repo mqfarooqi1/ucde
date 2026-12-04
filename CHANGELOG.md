@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Open every evidence file defensively. The schema stored in a file may not call functions or virtual tables that SQLite has not marked safe (`trusted_schema=OFF`), no statement can attach another database, and on Python 3.12+ SQLite's defensive mode blocks schema edits and direct writes to the search index's internal tables. A file that defines a trigger or view, or replaces a core table with a view or virtual table, is refused before use.
+- Add `MemoryStore.verify()` and `ucde verify`, a read-only audit. It runs SQLite's integrity check, then re-derives the ledger invariants from the stored payloads: consecutive revisions per observation, recording times in order and within the clock watermark, valid retractions and restorations, payloads in validated form, and index columns, token counts, search entries and embedding dimensions that match them. `ucde verify` exits 1 when it finds a problem. A malformed file produces a report, not a traceback.
+- Add `ucde.__version__`, `ucde --version` and `ucde-mcp --version`. The package metadata reads its version from `ucde.__version__`.
+- Move the MCP server to the MCP Python SDK 2.x, pinned to the tested release (`mcp==2.3.0`). It serves the initialize handshake (protocol 2025-11-25) and the per-request protocol that `server/discover` selects (2026-07-28). Tools carry titles, complete annotations, documented arguments and exact output schemas, and every result repeats its JSON as text for older clients. An unknown tool name returns the JSON-RPC invalid-params error. The tool list and server description carry a one-hour public cache hint.
+- CI tests Python 3.11 and 3.15 on Linux, Windows and macOS and 3.12 to 3.14 on Linux, runs `pip check`, ruff and mypy, and builds the container image, then round-trips evidence in it with no network and a read-only root file system. Dependabot proposes workflow action updates monthly.
+
 ## 0.1.0 (local milestone)
 
 - Add an SQLite evidence ledger with compare-and-swap revisions, historical cutoffs, provenance, restoration and retraction.
