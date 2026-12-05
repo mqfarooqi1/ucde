@@ -1,0 +1,47 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mqfarooqi1/ucde",
+  "title": "UCDE evidence ledger",
+  "description": "Read-only search and revision history over a local, versioned research evidence ledger",
+  "version": "0.2.0",
+  "websiteUrl": "https://ucde-evidence.closedtiger256.chatgpt.site/",
+  "repository": {
+    "url": "https://github.com/mqfarooqi1/ucde",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "ucde",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "mcp==2.3.0",
+          "description": "Install the MCP Python SDK release this package is tested with."
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--db",
+          "description": "Absolute path to an existing UCDE evidence database. The server opens it read-only.",
+          "isRequired": true,
+          "format": "filepath"
+        },
+        {
+          "type": "positional",
+          "valueHint": "command",
+          "value": "mcp",
+          "isRequired": true,
+          "description": "Start the read-only MCP server on standard input and output."
+        }
+      ]
+    }
+  ]
+}
