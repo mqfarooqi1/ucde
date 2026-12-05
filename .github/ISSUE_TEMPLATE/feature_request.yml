@@ -1,0 +1,26 @@
+name: Feature or research use case
+description: Propose a capability, or describe evidence you would like UCDE to handle
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Research problem
+      description: What are you trying to find, reproduce or prove, and what makes it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and sources
+      description: The kind of records involved, such as field trials, assays, simulations or model evaluations, and where they come from. Describe their shape. Do not paste confidential data.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: The command, Python call, MCP tool or output you have in mind.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other tools or workarounds you have tried.

@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in UCDE behaves differently from its documentation
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Leave database files, real study records, credentials and model prompts out of this issue. Report security problems privately as described in SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the result you saw, including any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The commands or Python calls you ran, with a small synthetic evidence record if one is needed.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: UCDE version
+      description: The output of `ucde --version`.
+      placeholder: ucde 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.13 on Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - CLI
+        - Python library
+        - MCP server
+        - Packets, checkpoints or archives
+        - Ledger chain (schema 3)
+        - RO-Crate or provenance export
+        - Documentation
+  - type: textarea
+    id: verify
+    attributes:
+      label: Output of `ucde --db <file> verify`
+      description: Include this if the problem involves a ledger file. It reports integrity problems without changing the file.
+      render: json

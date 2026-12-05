@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/mqfarooqi1/ucde/blob/main/SECURITY.md
+    about: Report vulnerabilities privately. Do not open a public issue.
+  - name: Read the guide
+    url: https://github.com/mqfarooqi1/ucde#guide
+    about: Commands, the Python SDK, MCP setup, packets, checkpoints, archives and ledger chains.
