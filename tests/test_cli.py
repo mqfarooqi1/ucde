@@ -425,6 +425,25 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("evidence store", result.stderr)
 
+    def test_mcp_command_requires_an_existing_ledger_and_leaves_stdout_to_the_protocol(self):
+        result = self.invoke("mcp", stdin="")
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("evidence store", result.stderr)
+        self.assertNotIn(self.db.name, result.stderr)
+        self.assertFalse(self.db.exists())
+
+        unselected = self.invoke("mcp", stdin="", ledger=False)
+        self.assertEqual((unselected.returncode, unselected.stdout), (2, ""))
+        self.assertIn("--db PATH", unselected.stderr)
+
+    def test_mcp_command_forwards_the_selected_ledger_path_unchanged(self):
+        from ucde import cli
+
+        for path in ("-leading dash.db", str(self.db)):
+            with self.subTest(path=path), patch.object(cli, "serve_mcp", return_value=0) as serve:
+                self.assertEqual(cli.main([f"--db={path}", "mcp"]), 0)
+                serve.assert_called_once_with([f"--db={path}"])
+
     def test_explicit_dense_query_loads_vector_from_json(self):
         self.run_json("init")
         self.run_json("put", "-", stdin=json.dumps(EVIDENCE))

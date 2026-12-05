@@ -11,6 +11,7 @@ import sys
 from . import __version__
 from .archive import verify_archive
 from .crate import create_crate
+from .mcp_server import main as serve_mcp
 from .model import ConflictError, Evidence, LedgerHead, ValidationError, bounded_integer, validated_evidence
 from .ollama import DEFAULT_TIMEOUT, DEFAULT_URL, OllamaClient, OllamaError
 from .packet import PACKET_MAX_BYTES, PACKET_STRATEGIES, compare_packets, export_packet, replay_packet, verify_packet
@@ -121,6 +122,8 @@ def _parser() -> argparse.ArgumentParser:
     purge.add_argument("id")
     purge.add_argument("--expected-revision", type=int, required=True)
     purge.add_argument("--yes", action="store_true", required=True, help="confirm permanent ledger deletion")
+
+    commands.add_parser("mcp", help="serve the ledger read-only to AI agents over MCP stdio (requires ucde[mcp])")
 
     models = commands.add_parser("models", help="list models reported by local Ollama")
     generate = commands.add_parser("generate", help="send explicit text to local Ollama")
@@ -325,6 +328,9 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--expected-sha256 requires a packet file")
     if not (inference or packet_verification or args.command in {"compare", "verify-archive", "crate"}) and args.db is None:
         parser.error("ledger commands require --db PATH before the subcommand")
+    if args.command == "mcp":
+        # Standard output belongs to the MCP transport, so this path never prints a payload.
+        return serve_mcp([f"--db={args.db}"])
 
     payload: dict | list | None
     try:

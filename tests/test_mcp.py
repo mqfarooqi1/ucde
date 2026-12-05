@@ -54,10 +54,10 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         store.put(replace(evidence, text="Yield was 4.3 kg per plot", locator="row 7 correction"), expected_revision=1)
 
     @asynccontextmanager
-    async def session(self, era):
+    async def session(self, era, args=None):
         parameters = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "ucde.mcp_server", "--db", str(self.db)],
+            args=args or ["-m", "ucde.mcp_server", "--db", str(self.db)],
             cwd=str(ROOT),
             env={"PYTHONPATH": str(ROOT / "python")},
         )
@@ -110,6 +110,21 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(evidence["source_sha256"], "a" * 64)
                     self.assertEqual(evidence["text"], "Yield was 4.2 kg per plot")
                     self.assertNotIn("embedding", evidence)
+        self.assertEqual(self.db.read_bytes(), before)
+
+    async def test_cli_mcp_command_serves_the_same_read_only_tools(self):
+        # The registry entry launches the server as `ucde --db PATH mcp`.
+        before = self.db.read_bytes()
+        for era in ERAS:
+            with self.subTest(era=era):
+                async with self.session(era, ["-m", "ucde", "--db", str(self.db), "mcp"]) as session:
+                    self.assertEqual(session.server_info.name, "ucde-evidence")
+                    listed = await session.list_tools()
+                    self.assertEqual({tool.name for tool in listed.tools}, {"search_evidence", "evidence_history"})
+                    result = await session.call_tool("search_evidence", {"query": "yield", "limit": 1})
+                    self.assertFalse(result.is_error, result.content)
+                    hit, = result.structured_content["hits"]
+                    self.assertEqual(hit["revision"]["evidence"]["text"], "Yield was 4.3 kg per plot")
         self.assertEqual(self.db.read_bytes(), before)
 
     async def test_nearest_search_respects_inclusive_observation_dates(self):
