@@ -20,4 +20,14 @@ These follow from the Phase 1 hardening and need no new research evidence.
    The current schema supports [read-only ledger checkpoints](specifications/evidence-memory-v1.md#ledger-checkpoint-format) with independently saved digests. Checkpoint comparisons already detect changes to retained history at a pinned cutoff.
 2. **Portable export.** [Checkpoint archives](specifications/evidence-memory-v1.md#portable-history-archives) carry retained revisions in a deterministic stream. [Research packages](specifications/evidence-memory-v1.md#research-package) wrap those archives in attached RO-Crate 1.2 metadata and add a PROV-O JSON-LD graph.
 3. **Real-data benchmark.** The full source-pinned AGIcam import and a second, independently judged field-trial source, before any ranking weight changes.
-4. **Distribution.** Publish the package to PyPI (the `ucde` name was unclaimed when checked on 4 December 2026), then list the MCP server in the MCP Registry. A public repository also starts the public development history that software journals look for.
+4. **Distribution.** UCDE 0.2.0 is on PyPI through trusted publishing, and the repository is public. The next release lists the MCP server in the MCP Registry: `server.json` and the release workflow are ready, and the registry checks ownership against the README that PyPI serves for that release. Archiving each release on Zenodo would give UCDE a citable DOI, and the public development history is what software journals look for.
+
+## Future directions
+
+These would extend the trust and interoperability model. Each needs a design note, tests and a measured use case before adoption.
+
+- **External anchoring of chain heads.** A schema 3 head authenticates history only relative to a copy saved outside the ledger. Timestamping saved heads with an RFC 3161 time-stamp authority, a transparency log such as Sigstore Rekor, or OpenTimestamps would let a third party confirm when a head existed without trusting the operator.
+- **Signed packets and archives.** Detached signatures, for example Sigstore keyless signing, would bind a packet or archive digest to a person or a CI identity.
+- **Verifiable answers for agents.** Expose evidence packets as MCP resources, and add a tool that returns a search with its packet digest, so an agent's citation can be replayed and checked later.
+- **Domain import adapters.** Map BrAPI (Breeding API) observations and MIAPPE-described phenotyping studies to evidence records, keeping their identifiers as source locators.
+- **Columnar export.** Export a cutoff to Parquet for analysis in pandas, Polars or DuckDB, alongside the canonical JSON Lines archive.
