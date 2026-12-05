@@ -151,7 +151,7 @@ VS Code, in `.vscode/mcp.json`:
 }
 ```
 
-Without uv, run `pip install "ucde[mcp]"` and use `ucde-mcp --db /absolute/path/evidence.db` as the command. Releases after 0.2.0 also start the same server with `ucde --db /absolute/path/evidence.db mcp`.
+Without uv, run `pip install "ucde[mcp]"` and use `ucde-mcp --db /absolute/path/evidence.db` as the command. From 0.2.1, `ucde --db /absolute/path/evidence.db mcp` starts the same server.
 
 The server opens the file read-only and refuses a file whose schema UCDE did not create. Tool errors do not echo paths or database details. The server uses the MCP Python SDK 2.3 and accepts both the initialize handshake (protocol 2025-11-25) and the per-request protocol (2026-07-28). Read the [threat model](https://github.com/mqfarooqi1/ucde/blob/main/security/THREAT_MODEL.md) before you open a store to an agent.
 

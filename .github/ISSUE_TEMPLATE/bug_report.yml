@@ -32,7 +32,7 @@ body:
     attributes:
       label: UCDE version
       description: The output of `ucde --version`.
-      placeholder: ucde 0.2.0
+      placeholder: ucde 0.2.1
     validations:
       required: true
   - type: input

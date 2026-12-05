@@ -20,7 +20,7 @@ These follow from the Phase 1 hardening and need no new research evidence.
    The current schema supports [read-only ledger checkpoints](specifications/evidence-memory-v1.md#ledger-checkpoint-format) with independently saved digests. Checkpoint comparisons already detect changes to retained history at a pinned cutoff.
 2. **Portable export.** [Checkpoint archives](specifications/evidence-memory-v1.md#portable-history-archives) carry retained revisions in a deterministic stream. [Research packages](specifications/evidence-memory-v1.md#research-package) wrap those archives in attached RO-Crate 1.2 metadata and add a PROV-O JSON-LD graph.
 3. **Real-data benchmark.** The full source-pinned AGIcam import and a second, independently judged field-trial source, before any ranking weight changes.
-4. **Distribution.** UCDE 0.2.0 is on PyPI through trusted publishing, and the repository is public. The next release lists the MCP server in the MCP Registry: `server.json` and the release workflow are ready, and the registry checks ownership against the README that PyPI serves for that release. Archiving each release on Zenodo would give UCDE a citable DOI, and the public development history is what software journals look for.
+4. **Distribution.** UCDE is on PyPI through trusted publishing, and the repository is public. From 0.2.1 the release workflow also publishes the MCP server to the MCP Registry as `io.github.mqfarooqi1/ucde`, after the registry checks ownership against the README that PyPI serves for that release. Archiving each release on Zenodo would give UCDE a citable DOI, and the public development history is what software journals look for.
 
 ## Future directions
 

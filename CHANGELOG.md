@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Add `ucde --db PATH mcp`, which starts the read-only MCP server from the main command. It prints nothing of its own to standard output, which belongs to the protocol.
 - Add `server.json` for the MCP Registry as `io.github.mqfarooqi1/ucde`, launched as `uvx --with mcp==2.3.0 ucde --db PATH mcp`. The release workflow checks that the entry and the README ownership marker match the package version, and after the PyPI upload it publishes the entry with a checksum-verified `mcp-publisher` 1.8.21 and GitHub OIDC. A test keeps the entry, the package version and the tested SDK pin in step.
 - Rewrite the README around a cross-platform quick start, a time-travel example, and MCP setup for Claude Code, Claude Desktop, Cursor and VS Code. Links and the logo use absolute URLs so they work on PyPI.
 - Add CodeQL code scanning for the Python package and the workflows, issue forms, a pull request checklist and a Glama maintainer file. Expand the package keywords, classifiers and project links.
+- Direct vulnerability reports to GitHub private vulnerability reporting, and record the release date in `CITATION.cff`.
 
 ## 0.2.0
 

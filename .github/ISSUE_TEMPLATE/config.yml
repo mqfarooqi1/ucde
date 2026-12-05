@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/mqfarooqi1/ucde/blob/main/SECURITY.md
+    url: https://github.com/mqfarooqi1/ucde/security/advisories/new
     about: Report vulnerabilities privately. Do not open a public issue.
   - name: Read the guide
     url: https://github.com/mqfarooqi1/ucde#guide

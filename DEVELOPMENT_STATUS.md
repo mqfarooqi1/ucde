@@ -88,3 +88,7 @@ The [schema 3 chain](specifications/ledger-chaining-v3.md) commits each batch of
 Disposable copy upgrades preserved all three saved AGIcam and JARVIS checkpoints. The AGIcam copy covered 21,280 revisions. The JARVIS copy covered 2,179 revisions across 1,103 calculation IDs. On this host, one copy and upgrade took 2.52 seconds for AGIcam and 0.48 seconds for JARVIS. The corresponding anchored audits took 1.82 and 0.37 seconds. The source database bytes stayed unchanged. UTF-16LE and UTF-16BE migrations preserved the exact archive bytes.
 
 Failure-injection tests rolled back an interrupted baseline, batch, retraction, restoration, and purge. A citation edit and an older backup failed anchored verification. The UCDE 0.2.0 wheel and source distribution built locally. The installed wheel passed a detached copy upgrade, a later correction, and verification against the saved baseline head.
+
+## 5 December 2026 · Distribution for agents
+
+`ucde --db PATH mcp` starts the read-only MCP server from the main command, which is how MCP Registry clients launch a PyPI package. `server.json` validated against the 2025-12-11 registry schema, and a unit test keeps it, the package version and the tested SDK pin in step. The release workflow publishes the entry after the PyPI upload. At commit b5e3ca0 all 11 CI jobs passed on Linux, Windows and macOS, and the CodeQL analyses of the Python package and the workflows completed. The repository now uses private vulnerability reporting, Dependabot alerts and security updates, and secret scanning with push protection.
