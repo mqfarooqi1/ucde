@@ -5,15 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ucde"
 dynamic = ["version"]
-description = "Local experimental evidence memory with repeatable historical search"
+description = "Version-controlled research evidence: search what was known at any past date, with citations, verifiable history and a read-only MCP server"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Muhammad Q Farooqi" }]
-keywords = ["research data", "provenance", "evidence retrieval", "plant breeding", "sqlite", "mcp"]
+keywords = [
+    "research data", "provenance", "evidence retrieval", "reproducibility", "audit trail", "bitemporal",
+    "time travel", "hash chain", "ro-crate", "w3c-prov", "plant breeding", "phenotyping", "sqlite", "fts5",
+    "bm25", "mcp", "model context protocol", "ai agents", "agent memory",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -24,13 +30,19 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Topic :: Database",
+    "Topic :: Database :: Database Engines/Servers",
     "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Information Analysis",
     "Typing :: Typed",
 ]
 dependencies = []
 
 [project.urls]
+Homepage = "https://ucde-evidence.closedtiger256.chatgpt.site/"
+Documentation = "https://github.com/mqfarooqi1/ucde#guide"
 Repository = "https://github.com/mqfarooqi1/ucde"
+Issues = "https://github.com/mqfarooqi1/ucde/issues"
 Changelog = "https://github.com/mqfarooqi1/ucde/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
