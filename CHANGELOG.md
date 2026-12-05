@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (local milestone)
+## 0.2.0
 
 - Add opt-in schema 3 ledger chains, safe copy upgrades, and verification against independently saved chain heads.
 - Package verified history archives as RO-Crate 1.2 with a checkpoint receipt and a W3C PROV-O graph.
