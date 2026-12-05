@@ -1,4 +1,8 @@
+<p><a href="https://ucde-evidence.closedtiger256.chatgpt.site/"><img src="docs/assets/ucde-logo.png" alt="UCDE logo" width="96" height="96"></a></p>
+
 # Universal Cognitive Data Engine
+
+**[Open the UCDE project website](https://ucde-evidence.closedtiger256.chatgpt.site/)**
 
 UCDE is a local evidence ledger and search engine for experimental research. It helps a researcher recover the observation behind a result, see which version was available at a past cutoff, and filter to the genotype or sample, variable, method, scale and conditions that make the observation relevant.
 
