@@ -23,6 +23,8 @@ INSTRUCTIONS = (
     "Cite the source and locator of any evidence you rely on. "
     "When an answer must be checkable later, call export_evidence_packet with the same search and give the user "
     "the evidence IDs, the sources and the full 64-character sha256 as the receipt. "
+    "Keep the packet, the export tool's text result, as a .json file or give it to the user: "
+    "checking a receipt needs the packet as well as the digest. "
     "To check a quoted receipt, call replay_evidence_packet with the packet and that digest. "
     "A receipt shows what this ledger returned at its cutoff, not that the sources are correct, "
     "so keep receipts for answers that matter. "
@@ -183,7 +185,8 @@ def _serve(store: MemoryStore) -> None:
     class ExportArgs(SearchArgs):
         known_at: DateText | None = Field(
             None, description=f"Recording cutoff for the receipt: {timestamp}. Omit it to use the time of the "
-                              "ledger's latest recorded change. A future time is refused.")
+                              "ledger's latest recorded change; observed_before then defaults to the current time, "
+                              "as in search_evidence, so the hits match. A future time is refused.")
 
     class ReplayArgs(BaseModel):
         model_config = ConfigDict(strict=True, extra="forbid")
@@ -285,6 +288,14 @@ def _serve(store: MemoryStore) -> None:
                 watermark = store.recording_watermark()
                 if export.known_at is None:
                     options["known_at"] = watermark
+                    # Without a cutoff, search_evidence bounds observation dates and anchors ranking at
+                    # max(clock, watermark); pinning that instant keeps the packet's hits the same. A floor
+                    # after it already makes both searches empty, and pinning it there would be an error.
+                    ceiling = max(normalized_timestamp(datetime.now(timezone.utc), "server clock"), watermark)
+                    if export.observed_before is None and (
+                            export.observed_after is None
+                            or normalized_timestamp(export.observed_after, "observed_after") <= ceiling):
+                        options["observed_before"] = ceiling
                 elif normalized_timestamp(export.known_at, "known_at") > max(
                         normalized_timestamp(datetime.now(timezone.utc), "server clock"), watermark):
                     return tool_error(FUTURE_CUTOFF)

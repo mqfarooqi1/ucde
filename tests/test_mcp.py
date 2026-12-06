@@ -230,6 +230,55 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                                expected_sha256=packet["sha256"])
         self.assertTrue(report["matched"])
 
+    async def test_export_without_a_cutoff_returns_the_hits_search_returned(self):
+        # Written long before the call: search anchors ranking at the call time, not at the latest write,
+        # and still counts a record whose observation date falls after that write.
+        ledger = self.directory / "aged ledger.db"
+        store = MemoryStore(ledger, clock=lambda: datetime(2025, 3, 1, tzinfo=timezone.utc))
+        older = Evidence(id="older-relevant", text="Yield yield yield in plot 3", subject="trial-line-7",
+                         variable="yield", method="weighing", scale="kg per plot",
+                         observed_at="2023-03-01T00:00:00Z", source="field trial ledger", locator="row 3",
+                         confidence=1.0, importance=1.0)
+        store.put(older)
+        store.put(replace(older, id="newer-less", text="Yield noted in plot 4 during the north block survey",
+                          observed_at="2025-02-28T00:00:00Z", locator="row 4"))
+        store.put(replace(older, id="observed-later",
+                          text="Yield recorded for plot 5 after the late harvest in the north field",
+                          observed_at="2025-06-01T00:00:00Z", locator="row 5"))
+        async with self.session("modern", ["-m", "ucde.mcp_server", "--db", str(ledger)]) as session:
+            searched = await session.call_tool("search_evidence", {"query": "yield"})
+            exported = await session.call_tool("export_evidence_packet", {"query": "yield"})
+        self.assertFalse(searched.is_error, searched.content)
+        self.assertFalse(exported.is_error, exported.content)
+        packet = exported.structured_content
+        searched_hits = searched.structured_content["hits"]
+        exported_hits = packet["payload"]["result"]["hits"]
+        self.assertEqual(len(searched_hits), 3)
+        self.assertEqual([hit["revision"]["evidence"]["id"] for hit in exported_hits],
+                         [hit["revision"]["evidence"]["id"] for hit in searched_hits])
+        for exported_hit, searched_hit in zip(exported_hits, searched_hits, strict=True):
+            self.assertAlmostEqual(exported_hit["score"], searched_hit["score"], places=6)
+        reader = MemoryStore(ledger, read_only=True)
+        self.assertEqual(packet["payload"]["request"]["known_at"], reader.recording_watermark())
+        self.assertTrue(replay_packet(reader, json.dumps(packet), expected_sha256=packet["sha256"])["matched"])
+
+    async def test_export_without_a_cutoff_treats_a_future_floor_like_search(self):
+        # An observation floor after the pinned ceiling is an empty search, not an argument error.
+        arguments = {"query": "yield", "observed_after": "2999-01-01T00:00:00Z"}
+        async with self.session("modern") as session:
+            searched = await session.call_tool("search_evidence", arguments)
+            exported = await session.call_tool("export_evidence_packet", arguments)
+        self.assertFalse(searched.is_error, searched.content)
+        self.assertEqual(searched.structured_content["hits"], [])
+        self.assertFalse(exported.is_error, exported.content)
+        self.assertEqual(exported.structured_content["payload"]["result"]["hits"], [])
+
+    async def test_instructions_tell_agents_to_keep_the_packet(self):
+        # The server stores no packets, and a digest alone cannot be replayed.
+        async with self.session("modern") as session:
+            instructions = session.instructions
+        self.assertIn("checking a receipt needs the packet as well as the digest", instructions)
+
     async def test_export_refuses_a_future_cutoff_without_echoing_it(self):
         async with self.session("modern") as session:
             result = await session.call_tool("export_evidence_packet",
