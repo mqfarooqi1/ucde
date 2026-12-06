@@ -10,6 +10,7 @@
 <a href="https://pypi.org/project/ucde/"><img src="https://img.shields.io/pypi/pyversions/ucde" alt="Supported Python versions"></a>
 <a href="https://github.com/mqfarooqi1/ucde/actions/workflows/ci.yml"><img src="https://github.com/mqfarooqi1/ucde/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
 <a href="https://github.com/mqfarooqi1/ucde/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0 licence"></a>
+<a href="https://doi.org/10.5281/zenodo.24884835"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24884835.svg" alt="DOI 10.5281/zenodo.24884835"></a>
 <a href="#connect-an-ai-agent-mcp"><img src="https://img.shields.io/badge/MCP-read--only%20server-6E56CF" alt="Read-only MCP server"></a>
 </p>
 
@@ -286,6 +287,6 @@ Bug reports, research use cases and pull requests are welcome. Read the [contrib
 
 ## Citation and licence
 
-To cite UCDE, use [CITATION.cff](https://github.com/mqfarooqi1/ucde/blob/main/CITATION.cff) or the "Cite this repository" button on GitHub. UCDE is licensed under Apache-2.0. See [LICENSE](https://github.com/mqfarooqi1/ucde/blob/main/LICENSE).
+To cite UCDE, use [CITATION.cff](https://github.com/mqfarooqi1/ucde/blob/main/CITATION.cff) or the "Cite this repository" button on GitHub. The DOI [10.5281/zenodo.24884835](https://doi.org/10.5281/zenodo.24884835) cites all versions. On Zenodo, each release also has its own DOI. UCDE is licensed under Apache-2.0. See [LICENSE](https://github.com/mqfarooqi1/ucde/blob/main/LICENSE).
 
 Created and maintained by [Muhammad Q Farooqi](https://github.com/mqfarooqi1).
