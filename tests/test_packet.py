@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from ucde import Evidence, MemoryStore, ValidationError, compare_packets, export_packet, replay_packet, verify_packet
+from ucde.packet import DigestMismatchError
 
 
 EARLY = "2025-03-01T00:00:00Z"
@@ -65,6 +66,18 @@ class EvidencePacketTests(unittest.TestCase):
         packet["sha256"] = hashlib.sha256(canonical).hexdigest()
         with self.assertRaisesRegex(ValidationError, "expected"):
             verify_packet(json.dumps(packet), expected_sha256=receipt)
+
+    def test_expected_digest_mismatch_has_its_own_validation_error(self) -> None:
+        packet = self.export()
+        with self.assertRaises(DigestMismatchError) as caught:
+            verify_packet(json.dumps(packet), expected_sha256="0" * 64)
+        self.assertIsInstance(caught.exception, ValidationError)
+        self.assertEqual(str(caught.exception), "packet digest does not match the expected digest")
+        tampered = json.loads(json.dumps(packet))
+        tampered["payload"]["result"]["hits"][0]["revision"]["evidence"]["text"] = "Edited"
+        with self.assertRaises(ValidationError) as caught:
+            verify_packet(json.dumps(tampered), expected_sha256=packet["sha256"])
+        self.assertNotIsInstance(caught.exception, DigestMismatchError)
 
     def test_empty_packet_and_strict_json(self) -> None:
         packet = self.export("2025-02-28T23:59:59Z")

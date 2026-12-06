@@ -19,6 +19,10 @@ PACKET_STRATEGIES = STRATEGIES - {"dense"}
 _CITATION_FIELDS = {"source", "locator", "source_sha256"}
 
 
+class DigestMismatchError(ValidationError):
+    """An intact packet that is not the one an independently obtained digest names."""
+
+
 def _canonical_json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
 
@@ -140,7 +144,7 @@ def verify_packet(raw: bytes | str, *, expected_sha256: str | None = None) -> di
     if not compare_digest(stored, actual):
         raise ValidationError("packet content digest does not match")
     if expected_sha256 is not None and not compare_digest(_checked_digest(expected_sha256, "expected digest"), actual):
-        raise ValidationError("packet digest does not match the expected digest")
+        raise DigestMismatchError("packet digest does not match the expected digest")
     _validate_payload(payload)
     return envelope
 

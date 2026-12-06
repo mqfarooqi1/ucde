@@ -2,6 +2,7 @@ import importlib.util
 from contextlib import asynccontextmanager, closing
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MCP_INSTALLED = importlib.util.find_spec("mcp") is not None
 # The initialize handshake, and the per-request protocol that a server/discover probe selects.
 ERAS = ("handshake", "modern")
-TOOL_NAMES = {"search_evidence", "evidence_history", "export_evidence_packet"}
+TOOL_NAMES = {"search_evidence", "evidence_history", "export_evidence_packet", "replay_evidence_packet"}
 
 if MCP_INSTALLED:
     from jsonschema import Draft202012Validator
@@ -275,6 +276,66 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(packet["payload"]["request"]["known_at"], "0001-01-01T00:00:00.000000Z")
         self.assertEqual(packet["payload"]["result"]["hits"], [])
         self.assertTrue(replay_packet(MemoryStore(empty, read_only=True), json.dumps(packet))["matched"])
+
+    async def test_replay_tool_checks_receipts_across_corrections_and_purges(self):
+        store = MemoryStore(self.db, read_only=True)
+        early = export_packet(store, "yield", known_at="2025-02-15T00:00:00Z")
+        current = export_packet(store, "yield", known_at="2025-03-01T00:00:00Z")
+        async with self.session("modern") as session:
+            tool = {t.name: t for t in (await session.list_tools()).tools}["replay_evidence_packet"]
+            self.assertEqual(tool.title, "Replay evidence receipt")
+            self.assertIn("receipt", session.instructions)
+            self.assertIn("not that the sources are correct", session.instructions)
+            for packet, digest in ((current, current["sha256"]), (early, early["sha256"]),
+                                   (early, early["sha256"].upper())):
+                result = await session.call_tool("replay_evidence_packet", {"packet": packet, "expected_sha256": digest})
+                self.assertFalse(result.is_error, result.content)
+                self.assertConforms(result.structured_content, tool.output_schema)
+                self.assertTrue(result.structured_content["matched"])
+        self.assertTrue(MemoryStore(self.db).purge("observation-1", expected_revision=2))
+        async with self.session("handshake") as session:
+            result = await session.call_tool("replay_evidence_packet", {"packet": early, "expected_sha256": early["sha256"]})
+        self.assertFalse(result.is_error, result.content)
+        self.assertConforms(result.structured_content, tool.output_schema)
+        self.assertFalse(result.structured_content["matched"])
+        self.assertEqual([hit["id"] for hit in result.structured_content["comparison"]["before_only"]], ["observation-1"])
+
+    async def test_replay_errors_are_fixed_and_never_echo_input(self):
+        packet = export_packet(MemoryStore(self.db, read_only=True), "yield", known_at="2025-02-15T00:00:00Z")
+        edited = json.loads(json.dumps(packet))
+        edited["payload"]["result"]["hits"][0]["revision"]["evidence"]["text"] = "MARKER-EDITED"
+        resealed = json.loads(json.dumps(edited))
+        resealed["sha256"] = hashlib.sha256(json.dumps(
+            {"format": resealed["format"], "payload": resealed["payload"]},
+            ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"),
+        ).encode("utf-8")).hexdigest()
+        oversized = {"format": "ucde.evidence-packet.v1", "payload": {"padding": "MARKER" * (1536 * 1024)},
+                     "sha256": "0" * 64}
+        mismatch = "Evidence packet does not match the expected digest."
+        invalid_arguments = "Invalid evidence tool arguments."
+        cases = (
+            ({"packet": packet, "expected_sha256": "b" * 64}, mismatch),
+            ({"packet": resealed, "expected_sha256": packet["sha256"]}, mismatch),
+            ({"packet": edited, "expected_sha256": packet["sha256"]}, "Invalid evidence packet."),
+            ({"packet": oversized, "expected_sha256": "0" * 64},
+             "Evidence packet exceeds 8 MiB. Check it with the ucde replay command instead."),
+            ({"packet": packet}, invalid_arguments),
+            ({"packet": packet, "expected_sha256": packet["sha256"], "db": "MARKER.db"}, invalid_arguments),
+            ({"packet": json.dumps(packet), "expected_sha256": packet["sha256"]}, invalid_arguments),
+            ({"packet": packet, "expected_sha256": "MARKER"}, invalid_arguments),
+        )
+        async with self.session("modern") as session:
+            for arguments, message in cases:
+                with self.subTest(message=message, keys=sorted(arguments)):
+                    result = await session.call_tool("replay_evidence_packet", arguments)
+                    self.assertTrue(result.is_error)
+                    self.assertEqual(result.content[0].text, message)
+                    self.assertNotIn("MARKER", str(result.content))
+            self.db.write_bytes(b"not a database" * 64)
+            result = await session.call_tool("replay_evidence_packet",
+                                             {"packet": packet, "expected_sha256": packet["sha256"]})
+            self.assertTrue(result.is_error)
+            self.assertEqual(result.content[0].text, "Unable to read evidence.")
 
     def test_startup_requires_an_unmodified_initialized_ledger_and_never_creates_it(self):
         missing = self.directory / "private missing.db"
