@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 from contextlib import asynccontextmanager, closing
 from dataclasses import replace
@@ -202,7 +203,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(len(stored.structured_content["revisions"]), 2)
 
     async def test_export_tool_returns_the_sdk_packet(self):
-        # ucde export calls export_packet as well (cli.py:226), so this also pins the CLI's digest.
+        # ucde export calls export_packet as well (cli._export), so this also pins the CLI's digest.
         arguments = {"query": "yield", "known_at": "2025-02-15T00:00:00Z", "context": {"site": "north"},
                      "strategy": "lexical", "limit": 1}
         expected = json.loads(json.dumps(export_packet(MemoryStore(self.db, read_only=True), **arguments)))
@@ -279,6 +280,27 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             instructions = session.instructions
         self.assertIn("checking a receipt needs the packet as well as the digest", instructions)
 
+    async def test_server_description_matches_the_registry_entry(self):
+        registry = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+        async with self.session("modern") as session:
+            description = session.server_info.description
+        self.assertEqual(description, registry["description"])
+        self.assertIn("receipts", description)
+
+    async def test_export_reports_a_malformed_ledger_watermark_as_unreadable(self):
+        # A crafted file's watermark is not an argument error, and it must not widen the future-cutoff check.
+        with closing(sqlite3.connect(self.db)) as connection:
+            connection.execute("UPDATE ledger_state SET last_recorded = 'MARKER'")
+            connection.commit()
+        async with self.session("modern") as session:
+            omitted = await session.call_tool("export_evidence_packet", {"query": "yield"})
+            future = await session.call_tool("export_evidence_packet",
+                                             {"query": "yield", "known_at": "2999-01-01T00:00:00Z"})
+        for result in (omitted, future):
+            self.assertTrue(result.is_error)
+            self.assertEqual(result.content[0].text, "Unable to read evidence.")
+            self.assertNotIn("MARKER", str(result.content))
+
     async def test_export_refuses_a_future_cutoff_without_echoing_it(self):
         async with self.session("modern") as session:
             result = await session.call_tool("export_evidence_packet",
@@ -304,7 +326,9 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             result = await session.call_tool("export_evidence_packet", {"query": "yield"})
         receipt = self.directory / "receipt.json"
         receipt.write_text(result.content[0].text, encoding="utf-8")
-        replay = subprocess.run(
+        # A worker thread keeps the blocking CLI run off the event loop.
+        replay = await asyncio.to_thread(
+            subprocess.run,
             [sys.executable, "-m", "ucde", "--db", str(self.db), "replay", str(receipt),
              "--expected-sha256", result.structured_content["sha256"]],
             cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / "python"), "PYTHONUTF8": "1"},
@@ -349,15 +373,35 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.structured_content["matched"])
         self.assertEqual([hit["id"] for hit in result.structured_content["comparison"]["before_only"]], ["observation-1"])
 
+    async def test_replay_tool_checks_cli_packets_beyond_the_export_bounds(self):
+        # ucde export can save searches the export tool cannot request; replay keeps only the search caps.
+        packet = export_packet(MemoryStore(self.db, read_only=True), "yield", known_at="2025-03-01T00:00:00Z",
+                               strategy="rrf", limit=200, candidate_limit=1000)
+        async with self.session("modern") as session:
+            tool = {t.name: t for t in (await session.list_tools()).tools}["replay_evidence_packet"]
+            result = await session.call_tool("replay_evidence_packet",
+                                             {"packet": packet, "expected_sha256": packet["sha256"]})
+        self.assertFalse(result.is_error, result.content)
+        self.assertConforms(result.structured_content, tool.output_schema)
+        self.assertTrue(result.structured_content["matched"])
+
     async def test_replay_errors_are_fixed_and_never_echo_input(self):
         packet = export_packet(MemoryStore(self.db, read_only=True), "yield", known_at="2025-02-15T00:00:00Z")
         edited = json.loads(json.dumps(packet))
         edited["payload"]["result"]["hits"][0]["revision"]["evidence"]["text"] = "MARKER-EDITED"
-        resealed = json.loads(json.dumps(edited))
-        resealed["sha256"] = hashlib.sha256(json.dumps(
-            {"format": resealed["format"], "payload": resealed["payload"]},
-            ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"),
-        ).encode("utf-8")).hexdigest()
+
+        def sealed(document):
+            copy = json.loads(json.dumps(document))
+            copy["sha256"] = hashlib.sha256(json.dumps(
+                {"format": copy["format"], "payload": copy["payload"]},
+                ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"),
+            ).encode("utf-8")).hexdigest()
+            return copy
+
+        resealed = sealed(edited)
+        impossible = json.loads(json.dumps(packet))
+        impossible["payload"]["result"]["hits"][0]["revision"]["revision"] = 0
+        impossible = sealed(impossible)
         oversized = {"format": "ucde.evidence-packet.v1", "payload": {"padding": "MARKER" * (1536 * 1024)},
                      "sha256": "0" * 64}
         mismatch = "Evidence packet does not match the expected digest."
@@ -366,6 +410,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             ({"packet": packet, "expected_sha256": "b" * 64}, mismatch),
             ({"packet": resealed, "expected_sha256": packet["sha256"]}, mismatch),
             ({"packet": edited, "expected_sha256": packet["sha256"]}, "Invalid evidence packet."),
+            ({"packet": impossible, "expected_sha256": impossible["sha256"]}, "Invalid evidence packet."),
             ({"packet": oversized, "expected_sha256": "0" * 64},
              "Evidence packet exceeds 8 MiB. Check it with the ucde replay command instead."),
             ({"packet": packet}, invalid_arguments),

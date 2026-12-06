@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +36,16 @@ class MemoryTests(unittest.TestCase):
         self.store.put(replace(self.record, id="wheat-02"))
         self.assertEqual(self.store.recording_watermark(), "2025-01-10T00:00:00.000001Z")
         self.assertEqual(MemoryStore(self.path, read_only=True).recording_watermark(), "2025-01-10T00:00:00.000001Z")
+
+    def test_recording_watermark_refuses_a_malformed_stored_value(self) -> None:
+        self.store.put(self.record)
+        for stored in ("garbage", "2025-01-10", "2025-01-10T00:00:00+00:00", b"2025"):
+            with self.subTest(stored=stored):
+                with closing(sqlite3.connect(self.path)) as connection:
+                    connection.execute("UPDATE ledger_state SET last_recorded = ?", (stored,))
+                    connection.commit()
+                with self.assertRaisesRegex(ValidationError, "recording watermark"):
+                    self.store.recording_watermark()
 
     def test_historical_revision_and_context_after_correction(self) -> None:
         self.store.put(self.record)

@@ -10,7 +10,7 @@ from typing import Any
 
 from .model import Evidence, ValidationError, bounded_integer, checked_context, checked_text, timestamp, validated_evidence
 from .ranking import STRATEGIES
-from .store import MemoryStore
+from .store import MAX_REVISION, MemoryStore
 
 
 PACKET_FORMAT = "ucde.evidence-packet.v1"
@@ -76,6 +76,10 @@ def _validate_payload(payload: object) -> None:
     for item in result["hits"]:
         hit = _fields(item, {"revision", "score", "lexical_rank", "dense_similarity", "temporal", "quality"}, "hit")
         revision = _fields(hit["revision"], {"evidence", "revision", "recorded_at", "retracted", "restored_from"}, "revision")
+        number = bounded_integer(revision["revision"], "revision", 1, MAX_REVISION)
+        restored = revision["restored_from"]
+        if restored is not None and (type(restored) is not int or not 1 <= restored < number):
+            raise ValidationError("restored_from must name an earlier revision")
         if revision["retracted"] is not False or timestamp(revision["recorded_at"], "recorded_at") > known:
             raise ValidationError("packet record must be active at the recording cutoff")
         evidence = _fields(revision["evidence"], {

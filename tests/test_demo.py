@@ -1,5 +1,6 @@
 """ucde demo tells the receipt story without data, network or leftover files."""
 
+import io
 import json
 import os
 from pathlib import Path
@@ -8,8 +9,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from ucde import MemoryStore
+from ucde import MemoryStore, demo
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +69,18 @@ class DemoTests(unittest.TestCase):
         history = MemoryStore(ledger, read_only=True).history("field-24-row-18")
         self.assertEqual([revision.revision for revision in history], [1, 2])
         self.assertEqual(list(self.scratch.iterdir()), [])
+
+    def test_a_comparison_that_departs_from_the_story_fails_in_one_line(self):
+        real = demo.compare_packets
+
+        def without_context(*args, **kwargs):
+            report = real(*args, **kwargs)
+            del report["changed"][0]["changes"]["evidence"]["context"]
+            return report
+
+        with patch.object(demo, "compare_packets", without_context):
+            with self.assertRaisesRegex(RuntimeError, "departed from its story"):
+                demo.run_demo(io.StringIO(), self.directory / "story.db", kept=True)
 
     def test_demo_refuses_an_existing_file_and_leaves_it_untouched(self):
         existing = self.directory / "precious.db"

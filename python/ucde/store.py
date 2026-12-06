@@ -121,6 +121,13 @@ def _verify_schema(connection: sqlite3.Connection, version: int) -> None:
         raise ValidationError("evidence store search index does not match the UCDE schema")
 
 
+def _is_normalized_time(value: str) -> bool:
+    try:
+        return timestamp(value, "ledger watermark") == value
+    except ValidationError:
+        return False
+
+
 def _audit_ledger(connection: sqlite3.Connection, report: Callable[[str], None]) -> None:
     """Check every revision against the invariants the write path maintains."""
     state = connection.execute(
@@ -131,7 +138,14 @@ def _audit_ledger(connection: sqlite3.Connection, report: Callable[[str], None])
         report("the ledger state row is missing or malformed")
     else:
         last_clock, last_recorded, floor = state
-        if last_clock > last_recorded:
+        normalized = True
+        for value, name in ((last_clock, "the last wall-clock reading"), (last_recorded, "the ledger clock watermark")):
+            if value and not _is_normalized_time(value):
+                report(f"{name} is not a normalized UTC time")
+                normalized = False
+        if not normalized:
+            last_recorded = None  # Comparing revisions with a malformed value would only add noise.
+        elif last_clock > last_recorded:
             report("the ledger clock watermark precedes the last wall-clock reading")
         # A purge of revision MAX_REVISION legitimately leaves the floor one past it.
         if not re.fullmatch(r"[1-9][0-9]{0,18}", floor) or int(floor) > MAX_REVISION + 1:
@@ -276,11 +290,17 @@ class MemoryStore:
         """Return when the latest write was recorded, or the empty-ledger baseline.
 
         Every later write records strictly after this time (``_reserve_commit`` enforces it), so a
-        search pinned to it sees everything recorded so far and nothing recorded later.
+        search pinned to it sees everything recorded so far and nothing recorded later. A stored value
+        that is missing or not normalized UTC raises ValidationError, as in checkpoint and enable_chain.
         """
         with self._transaction() as connection:
-            watermark: str = connection.execute("SELECT last_recorded FROM ledger_state WHERE singleton = 1").fetchone()[0]
-        return watermark or EMPTY_BASELINE_TIME
+            state = connection.execute("SELECT last_recorded FROM ledger_state WHERE singleton = 1").fetchone()
+        if state is None or not isinstance(state[0], str):
+            raise ValidationError("the ledger recording watermark is missing or malformed")
+        watermark: str = state[0] or EMPTY_BASELINE_TIME
+        if timestamp(watermark, "ledger recording watermark") != watermark:
+            raise ValidationError("ledger recording watermark must use normalized UTC")
+        return watermark
 
     @staticmethod
     def _chain_enabled(connection: sqlite3.Connection) -> bool:

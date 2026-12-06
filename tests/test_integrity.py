@@ -160,12 +160,22 @@ class IntegrityTests(unittest.TestCase):
 
     def test_a_rewound_clock_is_reported_and_the_problem_list_is_bounded(self) -> None:
         self.three_revisions()
-        self.tamper("UPDATE ledger_state SET last_clock = '2000-01-01', last_recorded = '2000-01-01'")
+        rewound = "2000-01-01T00:00:00.000000Z"
+        self.tamper(f"UPDATE ledger_state SET last_clock = '{rewound}', last_recorded = '{rewound}'")
         report = self.store.verify(max_problems=1)
         self.assertEqual((report.ok, report.problem_count), (False, 3))
         self.assertEqual(report.problems, ("'wheat-01' revision 1 was recorded after the ledger clock watermark",))
         with self.assertRaises(ValidationError):
             self.store.verify(max_problems=0)
+
+    def test_malformed_clock_watermarks_are_reported(self) -> None:
+        self.store.put(self.record)
+        self.tamper("UPDATE ledger_state SET last_clock = '2025-01-10', last_recorded = 'garbage'")
+        report = self.store.verify()
+        self.assertEqual(report.problems, (
+            "the last wall-clock reading is not a normalized UTC time",
+            "the ledger clock watermark is not a normalized UTC time",
+        ))
 
     def test_files_with_schema_objects_ucde_never_creates_are_refused(self) -> None:
         cases = {

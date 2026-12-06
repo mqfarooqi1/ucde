@@ -111,6 +111,19 @@ class EvidencePacketTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "evidence fields"):
             verify_packet(json.dumps(packet))
 
+    def test_valid_digest_does_not_make_an_impossible_revision_a_packet(self) -> None:
+        # Replay reports carry these numbers, and their schema requires a revision of at least 1.
+        for number, restored_from in ((0, None), (True, None), (2**63, None), (1, 1), (3, 0), (3, 3)):
+            with self.subTest(revision=number, restored_from=restored_from):
+                packet = self.export()
+                record = packet["payload"]["result"]["hits"][0]["revision"]
+                record["revision"], record["restored_from"] = number, restored_from
+                document = {"format": packet["format"], "payload": packet["payload"]}
+                canonical = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                packet["sha256"] = hashlib.sha256(canonical).hexdigest()
+                with self.assertRaisesRegex(ValidationError, "revision|restored_from"):
+                    verify_packet(json.dumps(packet))
+
     def test_comparison_tracks_membership_revision_content_and_citation(self) -> None:
         retired = self.store.put(replace(self.original.evidence, id="retired", locator="row:19"))
         before = self.export("2025-03-01T00:00:00.000001Z")

@@ -40,6 +40,7 @@ MCP_PACKET_MAX_BYTES = 8 * 1024 * 1024
 PACKET_TOO_LARGE = "Evidence packet exceeds 8 MiB. Check it with the ucde replay command instead."
 DIGEST_MISMATCH = "Evidence packet does not match the expected digest."
 INVALID_PACKET = "Invalid evidence packet."
+UNREADABLE = "Unable to read evidence."
 
 
 def _record(**properties: dict[str, Any]) -> dict[str, Any]:
@@ -285,7 +286,11 @@ def _serve(store: MemoryStore) -> None:
                 options = export.model_dump()
                 # Later writes record after both the clock and the watermark, so a cutoff no later than
                 # either names results that later writes cannot change.
-                watermark = store.recording_watermark()
+                try:
+                    watermark = store.recording_watermark()
+                except ValidationError:
+                    # A malformed watermark is a fault in the ledger, not in the caller's arguments.
+                    return tool_error(UNREADABLE)
                 if export.known_at is None:
                     options["known_at"] = watermark
                     # Without a cutoff, search_evidence bounds observation dates and anchors ranking at
@@ -320,7 +325,7 @@ def _serve(store: MemoryStore) -> None:
             return tool_error("Invalid evidence tool arguments.")
         except Exception:
             # Keep backend paths, source records and database details out of tool errors.
-            return tool_error("Unable to read evidence.")
+            return tool_error(UNREADABLE)
         # An unknown tool is a protocol error; the name is not echoed back to the caller.
         raise MCPError(code=types.INVALID_PARAMS, message="Unknown tool.")
 
@@ -329,7 +334,8 @@ def _serve(store: MemoryStore) -> None:
         "ucde-evidence",
         version=__version__,
         title="UCDE evidence ledger",
-        description="Read-only search and revision history for a local UCDE evidence ledger.",
+        # The MCP Registry entry in server.json carries the same text; a test keeps the two equal.
+        description="Read-only search, revision history and replayable receipts over a local research evidence ledger",
         instructions=INSTRUCTIONS,
         cache_hints={"tools/list": static, "server/discover": static},
         on_list_tools=list_tools,

@@ -132,9 +132,12 @@ def run_demo(out: TextIO, ledger: Path, *, kept: bool) -> None:
     _check(not purged["matched"], "the August receipt should not replay after the purge")
 
     change, = comparison["changed"]
-    environment = change["changes"]["evidence"]["context"]
-    locator = change["changes"]["citation"]["locator"]
-    revision = change["changes"]["revision"]["revision"]
+    changes = change["changes"]
+    _check("context" in changes["evidence"] and "locator" in changes["citation"] and "revision" in changes["revision"],
+           "the correction should change the context, the locator and the revision number")
+    environment = changes["evidence"]["context"]
+    locator = changes["citation"]["locator"]
+    revision = changes["revision"]["revision"]
     subject = original.evidence.subject
     lines = [
         f"UCDE demo: a synthetic wheat trial in a {'new' if kept else 'temporary'} ledger",
