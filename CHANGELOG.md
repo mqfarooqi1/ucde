@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Packet checks now refuse a revision number below 1 or above 2^63 - 1, the largest a ledger can store, and a `restored_from` that does not name an earlier revision, even when the packet's own digest is valid. `ucde verify-packet`, `ucde compare`, `ucde replay` and `replay_evidence_packet` all apply them.
+- `MemoryStore.recording_watermark()` raises `ValidationError` when the stored watermark is missing or not normalized UTC. `export_evidence_packet` then reports "Unable to read evidence." instead of blaming the caller's arguments, and `ucde verify` reports a malformed clock watermark instead of comparing it as text.
+- `ucde demo` stops with a one-line "departed from its story" error, not a `KeyError`, if the comparison no longer shows the expected changes.
+- The MCP server description now matches the MCP Registry entry and mentions receipts. A test keeps the two equal.
+- The build requires setuptools 84.2.1 instead of 81.0.0, which clears two Dependabot alerts on the build requirement.
+- A new MCP test replays a packet from `ucde export` that exceeds the MCP export bounds, and the test that replays with the CLI no longer blocks the event loop.
+- The threat model names what replay checks before it reruns a search.
+
 ## 0.3.0
 
 - Add two read-only MCP tools that make answers checkable.

@@ -266,7 +266,7 @@ python -m unittest discover -s tests -v
 python -m benchmarks.run_memory --output my-memory-benchmark.json
 ```
 
-`python -m pip install .` can fetch the pinned build dependency when needed. If `build` and setuptools 81.0.0 are already available, build and install entirely offline with `python -m build --no-isolation --wheel` followed by `python -m pip install --no-index --no-deps --find-links dist ucde`. To run without installing, set `PYTHONPATH` to `python` and use `python -m ucde` as the CLI command. The walkthroughs use temporary databases. The AGIcam example returns the original CSV line and measurement context from a small published dataset excerpt. [Dataset and licence](https://zenodo.org/records/17970104).
+`python -m pip install .` can fetch the pinned build dependency when needed. If `build` and setuptools 84.2.1 are already available, build and install entirely offline with `python -m build --no-isolation --wheel` followed by `python -m pip install --no-index --no-deps --find-links dist ucde`. To run without installing, set `PYTHONPATH` to `python` and use `python -m ucde` as the CLI command. The walkthroughs use temporary databases. The AGIcam example returns the original CSV line and measurement context from a small published dataset excerpt. [Dataset and licence](https://zenodo.org/records/17970104).
 
 ### Optional integrations
 
