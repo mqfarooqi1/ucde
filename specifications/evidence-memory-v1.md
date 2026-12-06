@@ -74,6 +74,16 @@ Compute the receipt over `{"format": format, "payload": payload}` encoded as UTF
 
 `replay_packet` verifies one receipt before rerunning its saved request against a ledger. The `ucde.evidence-replay.v1` report sets `matched` when the regenerated packet has the same canonical content digest. It embeds the field-level comparison and lists any changes to result counters or truncation flags under `result_changes`. Replay uses the history retained by the supplied ledger. A physical purge can change what is available at an earlier recording cutoff. When the runtime produces different scores, the report identifies the affected ranking fields.
 
+### Agent receipts over MCP
+
+From 0.3.0, the read-only MCP server offers packets as receipts through two more tools. `export_evidence_packet` runs the search of `search_evidence` and returns its packet, whose `sha256` an agent quotes with an answer. `replay_evidence_packet` takes a packet and the digest quoted with the answer, verifies both, and returns the `ucde.evidence-replay.v1` report for the server's ledger.
+
+An export without `known_at` is pinned to the ledger's recording watermark: the time of its latest recorded change, or `0001-01-01T00:00:00.000000Z` for an empty ledger. Every later write records strictly after the watermark, so the receipt replays unchanged as the ledger grows. An explicit `known_at` later than both the server clock and the watermark is refused, because writes could still be recorded before it. The comparison uses normalized UTC instants, not the raw text.
+
+Replay over MCP accepts packets of up to 8 MiB of canonical JSON, because a packet travels inside one tool call; `ucde replay` reads packets of up to 128 MiB from a file. The expected digest is required and may be written in either case. Errors are fixed texts that never echo the input, in five classes: invalid tool arguments, a packet over the size limit, an intact packet that is not the one the expected digest names, any other invalid packet, and a failure to read the ledger.
+
+A matched receipt shows that the ledger, read at the packet's recording cutoff, still returns the same packet: the same hits in the same order, with the same evidence, citations and ranking fields. It covers one result set at one cutoff in one ledger. It carries no identity, because packets are not signed, and it says nothing about whether the sources are correct. It detects a purge or rewrite only when replayed against that ledger, and it assumes the recording clock does not move backwards.
+
 ## Claim and limits
 
 Hypothesis H1. Hard experimental comparability constraints plus target-aware time ranking improve retrieval of citable evidence from a historical snapshot over lexical, recency and RRF baselines under an equal candidate budget. Use oracle labels assigned from experimental context and the question before inspecting rankings. Measure false context matches separately. Test on synthetic confounders first, then a public, independently labeled dataset. A synthetic win shows a mechanism on that fixture. A field result requires independently curated questions, real datasets, and comparison with an adapted competitor. The engine surfaces conflicting rows and correction provenance, with scientific interpretation left to the researcher.
