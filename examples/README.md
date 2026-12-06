@@ -1,5 +1,7 @@
 # Evidence walkthrough
 
+For a one-minute tour with no code, run `uvx ucde demo`, or `ucde demo` once UCDE is installed. On a synthetic wheat ledger it shows an agent's receipt, a correction, a replay that still matches, and a purge that replay detects.
+
 The runnable example prints citable packets from a fictional wheat trial and a synthetic nonpatient instrument-verification assay. It uses temporary databases and the public Python SDK. Run from the repository root after installing UCDE, or set the source path as shown.
 
 ```powershell

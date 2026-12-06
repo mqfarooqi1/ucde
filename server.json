@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mqfarooqi1/ucde",
   "title": "UCDE evidence ledger",
-  "description": "Read-only search and revision history over a local, versioned research evidence ledger",
-  "version": "0.2.1",
+  "description": "Read-only search, revision history and replayable receipts over a local research evidence ledger",
+  "version": "0.3.0",
   "websiteUrl": "https://ucde-evidence.closedtiger256.chatgpt.site/",
   "repository": {
     "url": "https://github.com/mqfarooqi1/ucde",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "ucde",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

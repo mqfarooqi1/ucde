@@ -28,6 +28,6 @@ These would extend the trust and interoperability model. Each needs a design not
 
 - **External anchoring of chain heads.** A schema 3 head authenticates history only relative to a copy saved outside the ledger. Timestamping saved heads with an RFC 3161 time-stamp authority, a transparency log such as Sigstore Rekor, or OpenTimestamps would let a third party confirm when a head existed without trusting the operator.
 - **Signed packets and archives.** Detached signatures, for example Sigstore keyless signing, would bind a packet or archive digest to a person or a CI identity.
-- **Verifiable answers for agents.** Expose evidence packets as MCP resources, and add a tool that returns a search with its packet digest, so an agent's citation can be replayed and checked later.
+- **Packets as MCP resources.** The `export_evidence_packet` and `replay_evidence_packet` tools shipped in 0.3.0, so an agent can attach a receipt to an answer and anyone can replay it later. Serving saved packets as MCP resources needs somewhere the server can read them without writing files.
 - **Domain import adapters.** Map BrAPI (Breeding API) observations and MIAPPE-described phenotyping studies to evidence records, keeping their identifiers as source locators.
 - **Columnar export.** Export a cutoff to Parquet for analysis in pandas, Polars or DuckDB, alongside the canonical JSON Lines archive.

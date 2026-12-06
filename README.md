@@ -30,7 +30,7 @@ Spreadsheets overwrite. Databases keep the latest value. Vector stores lose trac
 | What changed since the analysis? | Corrections, retractions and restorations are new revisions with their own provenance. Each write states the revision it expects, so one edit cannot silently replace another. Save a search as a packet, then compare or replay it later. |
 | Can a reviewer check it without trusting us? | `ucde verify` audits the file. Checkpoints, an opt-in SHA-256 hash chain, portable archives and evidence packets produce receipts that anyone can check offline. |
 | Can we share it in a standard format? | `ucde crate` packages history as an RO-Crate 1.2 with a W3C PROV-O provenance graph. |
-| Can an AI agent use it safely? | A read-only MCP server exposes search and history. Its instructions tell agents to cite the source and to treat evidence text as data, never as instructions. |
+| Can an AI agent use it safely? | A read-only MCP server exposes search, history and receipts. Its instructions tell agents to cite the source and to treat evidence text as data, never as instructions. An agent can attach a packet digest to its answer, and anyone can replay it later against the ledger. |
 
 The core is Python 3.11+ and SQLite: FTS5 for BM25 text search, plus optional dense vectors that you supply. It has no runtime dependencies and makes no network or model calls. The optional Ollama commands run only when you invoke them.
 
@@ -45,7 +45,15 @@ UCDE needs SQLite with FTS5 and JSON functions, which the python.org, Homebrew a
 
 ## Quick start
 
-Save a measurement as `plot-18.json`:
+See the whole idea in a minute, with no data of your own:
+
+```shell
+uvx ucde demo
+```
+
+<img src="https://raw.githubusercontent.com/mqfarooqi1/ucde/main/docs/assets/ucde-demo.svg" alt="ucde demo: a receipt still matches after a correction, and replay detects a purge" width="760">
+
+Then try it on your own records. Save a measurement as `plot-18.json`:
 
 ```json
 {"id": "plot-18", "subject": "W-017", "variable": "plant height", "method": "ruler-v1", "scale": "cm",
@@ -109,12 +117,14 @@ Source locators and optional checksums are provided by the caller. The engine do
 
 ## Connect an AI agent (MCP)
 
-`ucde[mcp]` adds a [Model Context Protocol](https://modelcontextprotocol.io) server with two read-only tools.
+`ucde[mcp]` adds a [Model Context Protocol](https://modelcontextprotocol.io) server with four read-only tools.
 
 | Tool | Returns |
 |---|---|
 | `search_evidence` | Ranked hits with exact selectors, `known_at` time travel, observation-date bounds and full citations |
 | `evidence_history` | Every retained revision of one observation, including corrections, retractions and restorations, in pages |
+| `export_evidence_packet` | The same search as a portable packet with a SHA-256 receipt, pinned to the latest recorded change unless `known_at` is given |
+| `replay_evidence_packet` | Checks a quoted receipt: reruns the packet's search on this ledger and reports what changed |
 
 Point the server at an existing ledger by its absolute path. On Windows, write the path with forward slashes, such as `C:/research/evidence.db`. With [uv](https://docs.astral.sh/uv/) installed, the configurations below fetch everything else.
 
@@ -154,6 +164,18 @@ VS Code, in `.vscode/mcp.json`:
 Without uv, run `pip install "ucde[mcp]"` and use `ucde-mcp --db /absolute/path/evidence.db` as the command. From 0.2.1, `ucde --db /absolute/path/evidence.db mcp` starts the same server.
 
 The server opens the file read-only and refuses a file whose schema UCDE did not create. Tool errors do not echo paths or database details. The server uses the MCP Python SDK 2.3 and accepts both the initialize handshake (protocol 2025-11-25) and the per-request protocol (2026-07-28). Read the [threat model](https://github.com/mqfarooqi1/ucde/blob/main/security/THREAT_MODEL.md) before you open a store to an agent.
+
+### Answers with receipts
+
+When an answer must be checkable later, the agent calls `export_evidence_packet` with the same search arguments. Without `known_at`, the packet is pinned to the ledger's latest recorded change and holds the hits that `search_evidence` returned. The agent quotes the evidence IDs, the sources and the packet's 64-character SHA-256 digest with its answer. Keep the packet, the tool's text result, as a JSON file: checking a receipt needs the packet as well as the digest.
+
+To check a receipt later, run the command below, or ask an agent to call `replay_evidence_packet` with the packet and the digest. A match exits 0. Corrections recorded after the cutoff leave the result unchanged, while a purge or rewrite of the history it covers makes replay report what changed.
+
+```shell
+ucde --db evidence.db replay packet.json --expected-sha256 <digest>
+```
+
+A receipt shows which results one ledger returned at one cutoff. It is not a signature, and it does not show that the sources are correct.
 
 ## Guide
 
@@ -256,7 +278,7 @@ UCDE is alpha software for research evidence. It has no clinical workflow or ent
 
 ## Support and services
 
-Ask questions in [GitHub Discussions Q&A](https://github.com/mqfarooqi1/ucde/discussions/categories/q-a) and report bugs through [GitHub issues](https://github.com/mqfarooqi1/ucde/issues/new/choose). The maintainer also offers paid help to research groups: setting up a ledger for a breeding or phenotyping programme, importing existing trial data with source locators, connecting AI assistants over MCP, training and priority fixes. The maintainer is open to collaborating on grant proposals that need reproducible handling of evidence. To ask about either, [start a discussion in General](https://github.com/mqfarooqi1/ucde/discussions/new?category=general) and keep confidential details out of the post. The [support page](https://github.com/mqfarooqi1/ucde/blob/main/SUPPORT.md) has the details.
+Ask questions in [GitHub Discussions Q&A](https://github.com/mqfarooqi1/ucde/discussions/categories/q-a) and report bugs through [GitHub issues](https://github.com/mqfarooqi1/ucde/issues/new/choose). The maintainer also offers paid help to research groups: setting up a ledger for a breeding or phenotyping programme, importing existing trial data with source locators, connecting AI assistants over MCP with receipts, training and priority fixes. The maintainer is open to collaborating on grant proposals that need reproducible handling of evidence. To ask about either, [start a discussion in General](https://github.com/mqfarooqi1/ucde/discussions/new?category=general) and keep confidential details out of the post. The [support page](https://github.com/mqfarooqi1/ucde/blob/main/SUPPORT.md) has the details.
 
 ## Contributing
 

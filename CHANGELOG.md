@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Add two read-only MCP tools that make answers checkable.
+  - `export_evidence_packet` runs the same search as `search_evidence` and returns it as a portable packet with its SHA-256 digest. Without `known_at` it pins the recording cutoff to the ledger's latest recorded change, so the receipt replays unchanged as the ledger grows, and it keeps the observation ceiling and ranking of the search. It refuses a cutoff in the future.
+  - `replay_evidence_packet` checks a quoted receipt. It requires the expected digest, accepts packets of up to 8 MiB, reruns the saved search on the server's ledger and reports what changed.
+  - Errors are fixed texts that never echo the input. The server instructions tell agents to keep the packet with the digest, and that a receipt does not show that the sources are correct.
+- Add `ucde demo`, a one-minute tour on a synthetic wheat ledger: an agent's receipt, a correction, a replay that still matches, a comparison, and a purge that replay detects. It uses a temporary ledger, or keeps one at a new `--db` path. The README shows its output.
+- Add `MemoryStore.recording_watermark()`, the time of the ledger's latest recorded change, and `ucde.packet.DigestMismatchError`, raised when an intact packet does not match an expected digest.
+- Add `SUPPORT.md` with the free and paid support paths. Add a support section to the README, a support link in the issue chooser, a specification note on agent receipts, and a threat-model row for packets supplied by an agent.
+
 ## 0.2.1
 
 - Add `ucde --db PATH mcp`, which starts the read-only MCP server from the main command. It prints nothing of its own to standard output, which belongs to the protocol.

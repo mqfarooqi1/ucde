@@ -54,6 +54,16 @@ class DistributionMetadataTests(unittest.TestCase):
         self.assertIn("name: Paid support and services", contact)
         self.assertIn("url: https://github.com/mqfarooqi1/ucde/blob/main/SUPPORT.md", contact)
 
+    def test_registry_description_fits_the_schema_limit(self):
+        # The 2025-12-11 server schema caps ServerDetail.description at 100 characters.
+        self.assertLessEqual(len(self.server["description"]), 100)
+        self.assertIn("receipts", self.server["description"])
+
+    def test_readme_lists_every_mcp_tool(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for name in ("search_evidence", "evidence_history", "export_evidence_packet", "replay_evidence_packet"):
+            self.assertIn(f"| `{name}` |", readme)
+
 
 if __name__ == "__main__":
     unittest.main()
