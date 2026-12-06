@@ -43,6 +43,17 @@ class DistributionMetadataTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertRegex(readme, rf"mcp-name: {re.escape(REGISTRY_NAME)}(?![\w./-])")
 
+    def test_support_path_uses_discussions_and_publishes_no_email(self):
+        general = "https://github.com/mqfarooqi1/ucde/discussions/new?category=general"
+        for name in ("SUPPORT.md", "README.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(file=name):
+                self.assertIn(general, text)
+                self.assertNotRegex(text, r"[\w.+-]+@[\w-]+\.[\w.-]+")
+        contact = (ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml").read_text(encoding="utf-8")
+        self.assertIn("name: Paid support and services", contact)
+        self.assertIn("url: https://github.com/mqfarooqi1/ucde/blob/main/SUPPORT.md", contact)
+
 
 if __name__ == "__main__":
     unittest.main()

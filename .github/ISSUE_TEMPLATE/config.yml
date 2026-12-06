@@ -6,3 +6,6 @@ contact_links:
   - name: Read the guide
     url: https://github.com/mqfarooqi1/ucde#guide
     about: Commands, the Python SDK, MCP setup, packets, checkpoints, archives and ledger chains.
+  - name: Paid support and services
+    url: https://github.com/mqfarooqi1/ucde/blob/main/SUPPORT.md
+    about: Setup, data import, MCP connection and training for research groups, and grant collaborations.
