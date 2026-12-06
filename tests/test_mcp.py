@@ -22,6 +22,9 @@ MCP_INSTALLED = importlib.util.find_spec("mcp") is not None
 # The initialize handshake, and the per-request protocol that a server/discover probe selects.
 ERAS = ("handshake", "modern")
 TOOL_NAMES = {"search_evidence", "evidence_history", "export_evidence_packet", "replay_evidence_packet"}
+# Schemas already checked against the JSON Schema metaschema. A check takes about 20 ms on the event
+# loop, so repeating it for every result can trip asyncio's slow-callback warning in debug mode.
+_CHECKED_SCHEMAS: set[str] = set()
 
 if MCP_INSTALLED:
     from jsonschema import Draft202012Validator
@@ -75,7 +78,10 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
     def assertConforms(self, instance, schema):
-        Draft202012Validator.check_schema(schema)
+        key = json.dumps(schema, sort_keys=True)
+        if key not in _CHECKED_SCHEMAS:
+            Draft202012Validator.check_schema(schema)
+            _CHECKED_SCHEMAS.add(key)
         Draft202012Validator(schema).validate(instance)
 
     async def test_stdio_exposes_fixed_tools_and_returns_historical_rank_and_provenance(self):
