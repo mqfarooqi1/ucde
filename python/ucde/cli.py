@@ -1,16 +1,19 @@
 """Command-line access to the evidence ledger and optional local inference."""
 
 import argparse
-from contextlib import closing, suppress
+from collections.abc import Iterator
+from contextlib import closing, contextmanager, suppress
 from dataclasses import asdict
 import json
 from pathlib import Path
 import sqlite3
 import sys
+from tempfile import TemporaryDirectory
 
 from . import __version__
 from .archive import verify_archive
 from .crate import create_crate
+from .demo import run_demo
 from .mcp_server import main as serve_mcp
 from .model import ConflictError, Evidence, LedgerHead, ValidationError, bounded_integer, validated_evidence
 from .ollama import DEFAULT_TIMEOUT, DEFAULT_URL, OllamaClient, OllamaError
@@ -123,6 +126,7 @@ def _parser() -> argparse.ArgumentParser:
     purge.add_argument("--expected-revision", type=int, required=True)
     purge.add_argument("--yes", action="store_true", required=True, help="confirm permanent ledger deletion")
 
+    commands.add_parser("demo", help="show receipts, replay and purge detection on a synthetic ledger; --db keeps it")
     commands.add_parser("mcp", help="serve the ledger read-only to AI agents over MCP stdio (requires ucde[mcp])")
 
     models = commands.add_parser("models", help="list models reported by local Ollama")
@@ -171,8 +175,9 @@ def _read_head(path: Path) -> LedgerHead:
     return LedgerHead(**values)
 
 
-def _enable_chain(store: MemoryStore, output: Path) -> LedgerHead:
-    target = output.absolute()
+@contextmanager
+def _new_file(target: Path) -> Iterator[None]:
+    """Claim a new database file for the block; if the block fails, remove it and its companions."""
     companions = tuple(target.with_name(target.name + suffix) for suffix in ("-journal", "-wal", "-shm"))
     for path in companions:
         if path.exists() or path.is_symlink():
@@ -180,17 +185,32 @@ def _enable_chain(store: MemoryStore, output: Path) -> LedgerHead:
     reserved = target.open("xb")
     try:
         reserved.close()
+        yield
+    except BaseException:
+        for path in (*companions, target):
+            with suppress(OSError):
+                path.unlink()
+        raise
+
+
+def _enable_chain(store: MemoryStore, output: Path) -> LedgerHead:
+    target = output.absolute()
+    with _new_file(target):
         with (
             closing(store._connect()) as source,
             closing(sqlite3.connect(target.as_uri() + "?mode=rw", uri=True)) as copy,
         ):
             source.backup(copy)
         return MemoryStore(target).enable_chain()
-    except BaseException:
-        for path in (*companions, target):
-            with suppress(OSError):
-                path.unlink()
-        raise
+
+
+def _demo(args: argparse.Namespace) -> None:
+    if args.db is None:
+        with TemporaryDirectory(prefix="ucde-demo-") as directory:
+            run_demo(sys.stdout, Path(directory) / "ucde-demo.db", kept=False)
+    else:
+        with _new_file(args.db.absolute()):
+            run_demo(sys.stdout, args.db, kept=True)
 
 
 def _search_options(args: argparse.Namespace) -> dict:
@@ -326,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--db and --max-problems apply to the ledger audit")
         if not packet_verification and args.expected_sha256 is not None:
             parser.error("--expected-sha256 requires a packet file")
-    if not (inference or packet_verification or args.command in {"compare", "verify-archive", "crate"}) and args.db is None:
+    db_optional = inference or packet_verification or args.command in {"compare", "verify-archive", "crate", "demo"}
+    if not db_optional and args.db is None:
         parser.error("ledger commands require --db PATH before the subcommand")
     if args.command == "mcp":
         # Standard output belongs to the MCP transport, so this path never prints a payload.
@@ -352,6 +373,9 @@ def main(argv: list[str] | None = None) -> int:
             ))
         elif args.command == "compare":
             payload = _compare(args)
+        elif args.command == "demo":
+            _demo(args)
+            payload = None
         else:
             payload = _ledger(args)
         if payload is not None:
