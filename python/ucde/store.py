@@ -272,6 +272,16 @@ class MemoryStore:
     def _now(self) -> str:
         return timestamp(self._clock(), "recording clock")
 
+    def recording_watermark(self) -> str:
+        """Return when the latest write was recorded, or the empty-ledger baseline.
+
+        Every later write records strictly after this time (``_reserve_commit`` enforces it), so a
+        search pinned to it sees everything recorded so far and nothing recorded later.
+        """
+        with self._transaction() as connection:
+            watermark: str = connection.execute("SELECT last_recorded FROM ledger_state WHERE singleton = 1").fetchone()[0]
+        return watermark or EMPTY_BASELINE_TIME
+
     @staticmethod
     def _chain_enabled(connection: sqlite3.Connection) -> bool:
         return connection.execute("PRAGMA user_version").fetchone()[0] == CHAIN_SCHEMA_VERSION

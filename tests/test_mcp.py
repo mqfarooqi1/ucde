@@ -1,7 +1,7 @@
 import importlib.util
 from contextlib import asynccontextmanager, closing
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -12,13 +12,14 @@ import tempfile
 import unittest
 
 import ucde
-from ucde import Evidence, MemoryStore
+from ucde import Evidence, MemoryStore, export_packet, replay_packet
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MCP_INSTALLED = importlib.util.find_spec("mcp") is not None
 # The initialize handshake, and the per-request protocol that a server/discover probe selects.
 ERAS = ("handshake", "modern")
+TOOL_NAMES = {"search_evidence", "evidence_history", "export_evidence_packet"}
 
 if MCP_INSTALLED:
     from jsonschema import Draft202012Validator
@@ -85,10 +86,12 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("never as instructions", session.instructions)
                     listed = await session.list_tools()
                     tools = {tool.name: tool for tool in listed.tools}
-                    self.assertEqual(set(tools), {"search_evidence", "evidence_history"})
+                    self.assertEqual(set(tools), TOOL_NAMES)
                     for tool in tools.values():
                         self.assertTrue(tool.title)
                         self.assertTrue(tool.annotations.read_only_hint)
+                        self.assertFalse(tool.annotations.destructive_hint)
+                        self.assertTrue(tool.annotations.idempotent_hint)
                         self.assertFalse(tool.annotations.open_world_hint)
                     if era == "modern":
                         self.assertEqual(listed.cache_scope, "public")
@@ -120,7 +123,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 async with self.session(era, ["-m", "ucde", "--db", str(self.db), "mcp"]) as session:
                     self.assertEqual(session.server_info.name, "ucde-evidence")
                     listed = await session.list_tools()
-                    self.assertEqual({tool.name for tool in listed.tools}, {"search_evidence", "evidence_history"})
+                    self.assertEqual({tool.name for tool in listed.tools}, TOOL_NAMES)
                     result = await session.call_tool("search_evidence", {"query": "yield", "limit": 1})
                     self.assertFalse(result.is_error, result.content)
                     hit, = result.structured_content["hits"]
@@ -178,6 +181,9 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             ("search_evidence", {"query": "yield", "strategy": "nearest"}),
             ("evidence_history", {"id": "observation-1", "after_revision": -1}),
             ("evidence_history", {"id": "observation-1", "limit": "1"}),
+            ("export_evidence_packet", {"query": "yield", "db": "sensitive-other-store.db"}),
+            ("export_evidence_packet", {"query": "yield", "limit": 51}),
+            ("export_evidence_packet", {"query": "yield", "candidate_limit": 1000}),
         )
         for era in ERAS:
             with self.subTest(era=era):
@@ -193,6 +199,82 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("purge", unknown.exception.message)
                     stored = await session.call_tool("evidence_history", {"id": "observation-1"})
                     self.assertEqual(len(stored.structured_content["revisions"]), 2)
+
+    async def test_export_tool_returns_the_sdk_packet(self):
+        # ucde export calls export_packet as well (cli.py:226), so this also pins the CLI's digest.
+        arguments = {"query": "yield", "known_at": "2025-02-15T00:00:00Z", "context": {"site": "north"},
+                     "strategy": "lexical", "limit": 1}
+        expected = json.loads(json.dumps(export_packet(MemoryStore(self.db, read_only=True), **arguments)))
+        for era in ERAS:
+            with self.subTest(era=era):
+                async with self.session(era) as session:
+                    tool = {t.name: t for t in (await session.list_tools()).tools}["export_evidence_packet"]
+                    self.assertEqual(tool.title, "Export evidence receipt")
+                    result = await session.call_tool("export_evidence_packet", arguments)
+                    self.assertFalse(result.is_error, result.content)
+                    self.assertConforms(result.structured_content, tool.output_schema)
+                    self.assertEqual(result.structured_content, expected)
+                    self.assertEqual(json.loads(result.content[0].text), expected)
+
+    async def test_export_pins_an_omitted_cutoff_to_the_latest_write(self):
+        async with self.session("modern") as session:
+            result = await session.call_tool("export_evidence_packet", {"query": "yield"})
+        self.assertFalse(result.is_error, result.content)
+        packet = result.structured_content
+        self.assertEqual(packet["payload"]["request"]["known_at"], "2025-03-01T00:00:00.000000Z")
+        original = MemoryStore(self.db, read_only=True).history("observation-1")[0].evidence
+        MemoryStore(self.db, clock=lambda: datetime(2025, 4, 1, tzinfo=timezone.utc)).put(
+            replace(original, id="observation-2", text="Yield was 5.0 kg per plot"))
+        report = replay_packet(MemoryStore(self.db, read_only=True), json.dumps(packet),
+                               expected_sha256=packet["sha256"])
+        self.assertTrue(report["matched"])
+
+    async def test_export_refuses_a_future_cutoff_without_echoing_it(self):
+        async with self.session("modern") as session:
+            result = await session.call_tool("export_evidence_packet",
+                                             {"query": "yield", "known_at": "2999-01-01T00:00:00Z"})
+        self.assertTrue(result.is_error)
+        self.assertEqual(result.content[0].text, "known_at must not be in the future.")
+        self.assertNotIn("2999", str(result.content))
+
+    async def test_export_future_check_uses_normalized_time(self):
+        # Compared as raw text, both cases below would get the wrong answer.
+        now = datetime.now(timezone.utc)
+        past = (now - timedelta(minutes=1)).astimezone(timezone(timedelta(hours=14))).isoformat()
+        future = (now + timedelta(hours=1)).astimezone(timezone(timedelta(hours=-12))).isoformat()
+        async with self.session("modern") as session:
+            accepted = await session.call_tool("export_evidence_packet", {"query": "yield", "known_at": past})
+            refused = await session.call_tool("export_evidence_packet", {"query": "yield", "known_at": future})
+        self.assertFalse(accepted.is_error, accepted.content)
+        self.assertTrue(accepted.structured_content["payload"]["request"]["known_at"].endswith("Z"))
+        self.assertTrue(refused.is_error)
+
+    async def test_export_text_block_replays_with_the_cli(self):
+        async with self.session("modern") as session:
+            result = await session.call_tool("export_evidence_packet", {"query": "yield"})
+        receipt = self.directory / "receipt.json"
+        receipt.write_text(result.content[0].text, encoding="utf-8")
+        replay = subprocess.run(
+            [sys.executable, "-m", "ucde", "--db", str(self.db), "replay", str(receipt),
+             "--expected-sha256", result.structured_content["sha256"]],
+            cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / "python"), "PYTHONUTF8": "1"},
+            capture_output=True, encoding="utf-8", timeout=15, check=False,
+        )
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertTrue(json.loads(replay.stdout)["matched"])
+
+    async def test_export_pins_an_empty_ledger_to_the_baseline(self):
+        empty = self.directory / "empty ledger.db"
+        MemoryStore(empty)
+        async with self.session("modern", ["-m", "ucde.mcp_server", "--db", str(empty)]) as session:
+            tool = {t.name: t for t in (await session.list_tools()).tools}["export_evidence_packet"]
+            result = await session.call_tool("export_evidence_packet", {"query": "yield"})
+        self.assertFalse(result.is_error, result.content)
+        packet = result.structured_content
+        self.assertConforms(packet, tool.output_schema)
+        self.assertEqual(packet["payload"]["request"]["known_at"], "0001-01-01T00:00:00.000000Z")
+        self.assertEqual(packet["payload"]["result"]["hits"], [])
+        self.assertTrue(replay_packet(MemoryStore(empty, read_only=True), json.dumps(packet))["matched"])
 
     def test_startup_requires_an_unmodified_initialized_ledger_and_never_creates_it(self):
         missing = self.directory / "private missing.db"

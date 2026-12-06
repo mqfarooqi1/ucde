@@ -27,6 +27,15 @@ class MemoryTests(unittest.TestCase):
             context={"field": "dry"}, confidence=0.9,
         )
 
+    def test_recording_watermark_is_the_latest_recorded_write(self) -> None:
+        self.assertEqual(self.store.recording_watermark(), "0001-01-01T00:00:00.000000Z")
+        self.store.put(self.record)
+        self.assertEqual(self.store.recording_watermark(), "2025-01-10T00:00:00.000000Z")
+        # A second write at the same clock instant records one microsecond later.
+        self.store.put(replace(self.record, id="wheat-02"))
+        self.assertEqual(self.store.recording_watermark(), "2025-01-10T00:00:00.000001Z")
+        self.assertEqual(MemoryStore(self.path, read_only=True).recording_watermark(), "2025-01-10T00:00:00.000001Z")
+
     def test_historical_revision_and_context_after_correction(self) -> None:
         self.store.put(self.record)
         self.now = instant(15)

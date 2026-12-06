@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import asdict
+from datetime import datetime, timezone
 import json
 import logging
 import sqlite3
@@ -10,6 +11,8 @@ from typing import Annotated, Any, Literal
 
 from . import __version__
 from .model import ValidationError
+from .model import timestamp as normalized_timestamp
+from .packet import PACKET_FORMAT, export_packet
 from .store import MAX_REVISION, MemoryStore
 
 
@@ -23,6 +26,8 @@ INSTRUCTIONS = (
 )
 # The tool list and server description are fixed while the server runs, so clients may reuse them.
 STATIC_RESULT_TTL_MS = 60 * 60 * 1000
+# Writes can still be recorded before a future cutoff, so a receipt pinned to one would not replay unchanged.
+FUTURE_CUTOFF = "known_at must not be in the future."
 
 
 def _record(**properties: dict[str, Any]) -> dict[str, Any]:
@@ -64,6 +69,20 @@ _HISTORY_OUTPUT = _record(
     revisions={"type": "array", "items": _REVISION},
     next_after_revision={"type": ["integer", "null"],
                          "description": "Pass as after_revision to read the next page; null on the last page."},
+)
+_OPTIONAL_TEXT = {"type": ["string", "null"]}
+_COUNT = {"type": "integer", "minimum": 1}
+# The request a packet carries: the keys packet validation checks, with times normalized to UTC.
+_REQUEST = _record(
+    query=_TEXT, known_at=_TEXT, observed_after=_OPTIONAL_TEXT, observed_before=_OPTIONAL_TEXT,
+    target_at=_OPTIONAL_TEXT, context={"type": "object", "additionalProperties": {"type": "string"}},
+    subject=_OPTIONAL_TEXT, variable=_OPTIONAL_TEXT, method=_OPTIONAL_TEXT, scale=_OPTIONAL_TEXT,
+    strategy=_TEXT, limit=_COUNT, candidate_limit=_COUNT,
+)
+_PACKET_OUTPUT = _record(
+    format={"const": PACKET_FORMAT},
+    payload=_record(request=_REQUEST, result=_SEARCH_OUTPUT),
+    sha256={"type": "string", "pattern": "^[0-9a-f]{64}$"},
 )
 
 
@@ -117,6 +136,11 @@ def _serve(store: MemoryStore) -> None:
                                     description="Return revisions after this number; 0 starts at the first.")
         limit: int = Field(25, ge=1, le=100, description="Maximum number of revisions in this page.")
 
+    class ExportArgs(SearchArgs):
+        known_at: DateText | None = Field(
+            None, description=f"Recording cutoff for the receipt: {timestamp}. Omit it to use the time of the "
+                              "ledger's latest recorded change. A future time is refused.")
+
     annotations = types.ToolAnnotations(
         read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False,
     )
@@ -146,6 +170,19 @@ def _serve(store: MemoryStore) -> None:
             output_schema=_HISTORY_OUTPUT,
             annotations=annotations,
         ),
+        types.Tool(
+            name="export_evidence_packet",
+            title="Export evidence receipt",
+            description=(
+                "Run the same search as search_evidence and return it as a portable evidence packet: the exact "
+                "request, the ordered results with citations, and a SHA-256 digest. Quote the digest with your "
+                "answer. Anyone with the packet can later replay it against this ledger, with "
+                "replay_evidence_packet or the ucde replay command, to see whether the evidence is unchanged."
+            ),
+            input_schema=ExportArgs.model_json_schema(),
+            output_schema=_PACKET_OUTPUT,
+            annotations=annotations,
+        ),
     ]
 
     def tool_result(payload: dict) -> types.CallToolResult:
@@ -160,9 +197,6 @@ def _serve(store: MemoryStore) -> None:
         return types.ListToolsResult(tools=tools)
 
     async def call_tool(ctx: ServerRequestContext, params: types.CallToolRequestParams) -> types.CallToolResult:
-        if params.name not in {tool.name for tool in tools}:
-            # An unknown tool is a protocol error; the name is not echoed back to the caller.
-            raise MCPError(code=types.INVALID_PARAMS, message="Unknown tool.")
         # Validate locally: the SDK does not check arguments against the input schema on this path,
         # and its own errors could echo caller-supplied values.
         try:
@@ -171,18 +205,33 @@ def _serve(store: MemoryStore) -> None:
                 result = asdict(store.search(**search.model_dump()))
                 result["hits"] = [{**hit, "revision": _strip_vector(hit["revision"])} for hit in result["hits"]]
                 return tool_result(result)
-            history = HistoryArgs.model_validate(params.arguments or {})
-            rows = store.history(history.id, after_revision=history.after_revision, limit=history.limit + 1)
-            page = rows[:history.limit]
-            return tool_result({
-                "revisions": [_strip_vector(asdict(revision)) for revision in page],
-                "next_after_revision": page[-1].revision if len(rows) > history.limit else None,
-            })
+            if params.name == "evidence_history":
+                history = HistoryArgs.model_validate(params.arguments or {})
+                rows = store.history(history.id, after_revision=history.after_revision, limit=history.limit + 1)
+                page = rows[:history.limit]
+                return tool_result({
+                    "revisions": [_strip_vector(asdict(revision)) for revision in page],
+                    "next_after_revision": page[-1].revision if len(rows) > history.limit else None,
+                })
+            if params.name == "export_evidence_packet":
+                export = ExportArgs.model_validate(params.arguments or {})
+                options = export.model_dump()
+                # Later writes record after both the clock and the watermark, so a cutoff no later than
+                # either names results that later writes cannot change.
+                watermark = store.recording_watermark()
+                if export.known_at is None:
+                    options["known_at"] = watermark
+                elif normalized_timestamp(export.known_at, "known_at") > max(
+                        normalized_timestamp(datetime.now(timezone.utc), "server clock"), watermark):
+                    return tool_error(FUTURE_CUTOFF)
+                return tool_result(export_packet(store, **options))
         except (ArgumentError, ValidationError):
             return tool_error("Invalid evidence tool arguments.")
         except Exception:
             # Keep backend paths, source records and database details out of tool errors.
             return tool_error("Unable to read evidence.")
+        # An unknown tool is a protocol error; the name is not echoed back to the caller.
+        raise MCPError(code=types.INVALID_PARAMS, message="Unknown tool.")
 
     static = CacheHint(ttl_ms=STATIC_RESULT_TTL_MS, scope="public")
     server = Server(
