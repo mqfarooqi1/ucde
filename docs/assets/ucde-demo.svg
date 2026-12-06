@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="882" height="428" viewBox="0 0 882 428" role="img">
+  <title>ucde demo output</title>
+  <rect width="882" height="428" rx="8" fill="#0d1117"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="14">
+    <text x="24" y="38" fill="#7ee787" xml:space="preserve">$ uvx ucde demo</text>
+    <text x="24" y="58" fill="#e6edf3" xml:space="preserve">UCDE demo: a synthetic wheat trial in a temporary ledger</text>
+    <text x="24" y="78" fill="#e6edf3" xml:space="preserve"></text>
+    <text x="24" y="98" fill="#e6edf3" xml:space="preserve">1  2024-08-01  Harvest export records line EX-07 at 3.8 kg per plot</text>
+    <text x="24" y="118" fill="#e6edf3" xml:space="preserve">               field-24-row-18 rev 1, synthetic://field-24/harvest-export-v1, csv-row:18</text>
+    <text x="24" y="138" fill="#e6edf3" xml:space="preserve">2  2024-08-15  An agent answers "What did EX-07 yield?" and keeps a receipt</text>
+    <text x="24" y="158" fill="#e6edf3" xml:space="preserve">               sha256 0d83aa7c9938fe6059436baa496fcd5c3fa6858c548105db5d68004cb5797fe4</text>
+    <text x="24" y="178" fill="#e6edf3" xml:space="preserve">               1 hit: the exact method and scale keep the draft visual estimate (t/ha) out</text>
+    <text x="24" y="198" fill="#e6edf3" xml:space="preserve">3  2025-03-02  Reconciliation re-attributes plot 18 to environment dryland-b</text>
+    <text x="24" y="218" fill="#e6edf3" xml:space="preserve">               field-24-row-18 rev 2, synthetic://field-24/reconciliation-v2, correction:7</text>
+    <text x="24" y="238" fill="#e6edf3" xml:space="preserve">4  now         The same question returns revision 2. New receipt:</text>
+    <text x="24" y="258" fill="#e6edf3" xml:space="preserve">               sha256 441f5695a7e1dcdaf2919792c60a4b810228552dfea700f5a5a02f108c866fba</text>
+    <text x="24" y="278" fill="#e6edf3" xml:space="preserve">5  replay      August receipt: MATCHED. The ledger still reproduces what was known on 2024-08-15.</text>
+    <text x="24" y="298" fill="#e6edf3" xml:space="preserve">6  compare     August vs now: 1 changed hit. environment dryland-a -&gt; dryland-b,</text>
+    <text x="24" y="318" fill="#e6edf3" xml:space="preserve">               locator csv-row:18 -&gt; correction:7, revision 1 -&gt; 2</text>
+    <text x="24" y="338" fill="#e6edf3" xml:space="preserve">7  purge       After purging field-24-row-18 (on a copy), the August receipt: NOT MATCHED.</text>
+    <text x="24" y="358" fill="#e6edf3" xml:space="preserve">               Deleted history shows up for anyone who replays a receipt.</text>
+    <text x="24" y="378" fill="#e6edf3" xml:space="preserve"></text>
+    <text x="24" y="398" fill="#e6edf3" xml:space="preserve">Keep the ledger with: ucde --db ucde-demo.db demo</text>
+  </g>
+</svg>
