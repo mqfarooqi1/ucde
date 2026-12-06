@@ -9,7 +9,7 @@ authors:
 doi: "10.5281/zenodo.24884835"
 repository-code: "https://github.com/mqfarooqi1/ucde"
 type: software
-version: 0.3.0
+version: 0.3.1
 date-released: 2026-12-06
 license: Apache-2.0
 keywords:

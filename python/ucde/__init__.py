@@ -10,7 +10,7 @@ from .model import (
 from .packet import compare_packets, export_packet, replay_packet, verify_packet
 from .store import MemoryStore
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "ConflictError", "Evidence", "EvidenceRetraction", "EvidenceWrite", "LedgerCheckpoint", "LedgerHead", "MemoryStore",

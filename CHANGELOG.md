@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Packet checks now refuse a revision number below 1 or above 2^63 - 1, the largest a ledger can store, and a `restored_from` that does not name an earlier revision, even when the packet's own digest is valid. `ucde verify-packet`, `ucde compare`, `ucde replay` and `replay_evidence_packet` all apply them.
 - `MemoryStore.recording_watermark()` raises `ValidationError` when the stored watermark is missing or not normalized UTC. `export_evidence_packet` then reports "Unable to read evidence." instead of blaming the caller's arguments, and `ucde verify` reports a malformed clock watermark instead of comparing it as text.

@@ -3,7 +3,7 @@
   "name": "io.github.mqfarooqi1/ucde",
   "title": "UCDE evidence ledger",
   "description": "Read-only search, revision history and replayable receipts over a local research evidence ledger",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "websiteUrl": "https://ucde-evidence.closedtiger256.chatgpt.site/",
   "repository": {
     "url": "https://github.com/mqfarooqi1/ucde",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "ucde",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
