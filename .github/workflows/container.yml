@@ -1,0 +1,82 @@
+name: Publish UCDE to GitHub Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing stable UCDE release tag. Leave blank to use the latest stable release.
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ucde-container-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'mqfarooqi1/ucde' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/mqfarooqi1/ucde
+    steps:
+      - name: Resolve a published stable release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          stable_tag='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ -n "$REQUESTED_TAG" && ! "$REQUESTED_TAG" =~ $stable_tag ]]; then
+            echo "::error::Use a published stable release tag such as v0.3.1"
+            exit 1
+          fi
+          args=()
+          if [[ -n "$REQUESTED_TAG" ]]; then
+            args+=("$REQUESTED_TAG")
+          fi
+          tag="$(gh release view "${args[@]}" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false).tagName')"
+          if [[ ! "$tag" =~ $stable_tag ]]; then
+            echo "::error::A published stable UCDE release is required"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+      - name: Build and smoke-test the release image
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          image="$IMAGE:$version"
+          docker build --pull --tag "$image" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
+            --label "org.opencontainers.image.description=UCDE command line for versioned research evidence" .
+          ucde() { docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 "$image" "$@"; }
+          test "$(ucde --version)" = "ucde $version"
+          ucde demo
+      - name: Publish the tested image
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          image="$IMAGE:${RELEASE_TAG#v}"
+          docker push "$image"
+          digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")"
+          printf 'Published `%s`\n\nRegistry digest: `%s`\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
