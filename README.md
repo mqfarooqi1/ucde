@@ -70,19 +70,27 @@ Save its later correction as `plot-18-fixed.json`:
  "source": "fieldbook-2025-v2.csv", "locator": "row 18"}
 ```
 
-Record both, then search the present and the past:
+In a POSIX shell, record both revisions and save the first recording time for the historical search.
 
-```shell
+```sh
 ucde --db evidence.db init
-ucde --db evidence.db put plot-18.json                              # revision 1: note the recorded_at it prints
+cutoff=$(ucde --db evidence.db put plot-18.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["recorded_at"])')
 ucde --db evidence.db put plot-18-fixed.json --expected-revision 1  # revision 2: the correction
 ucde --db evidence.db search "plant height" --subject W-017         # returns the 86 cm correction
-ucde --db evidence.db search "plant height" --subject W-017 --known-at <recorded_at of revision 1>
+ucde --db evidence.db search "plant height" --subject W-017 --known-at "$cutoff"
 ucde --db evidence.db history plot-18                               # both revisions with their sources
 ucde --db evidence.db verify                                        # audit the file; exit 1 on any problem
 ```
 
-The search with `--known-at` returns the original 81 cm revision and its source, `fieldbook-2025.csv`, because the correction was recorded later. Every command prints JSON, so the output works with `jq`, scripts and notebooks.
+In PowerShell, use the following assignment in place of the `cutoff=$(...)` line. The remaining commands work as shown.
+
+```powershell
+$cutoff = ucde --db evidence.db put plot-18.json | python -c "import json, sys; print(json.load(sys.stdin)['recorded_at'])"
+```
+
+The search with `--known-at` returns the original 81 cm revision and its source, `fieldbook-2025.csv`, because the correction was recorded later. The commands in this example produce JSON for scripts and notebooks.
+
+<a name="store-and-retrieve-an-observation"></a>
 
 ## Use it from Python
 
